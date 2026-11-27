@@ -5,6 +5,7 @@ import { FURNITURE_SECTION, GRADES, roomTitle, type InventoryStructure } from ".
 import type { LeaseConditions } from "../lease/template";
 import { Footer, Header, Table, fmtDateTime, registerFonts, s } from "../pdf/styles";
 import { CertificateSection, SignatureBoxes } from "../pdf/certificate";
+import { stampPageNumbers } from "../pdf/merge";
 
 const TITLE = "État des lieux contradictoire et inventaire du mobilier — Logement meublé";
 
@@ -23,24 +24,50 @@ function frDateTime(local?: string) {
   return m ? { date: `${m[3]}/${m[2]}/${m[1]}`, time: `${m[4]}h${m[5]}` } : { date: "………………", time: "………………" };
 }
 
-function Photos({ title, photos }: { title: string; photos: (PhotoWithBytes & { small: Buffer })[] }) {
+function pairs<T>(xs: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
+  return out;
+}
+
+function PhotoRow({ row }: { row: (PhotoWithBytes & { small: Buffer })[] }) {
   return (
-    <View style={{ marginBottom: 8 }}>
-      <Text style={s.h3} minPresenceAhead={120}>{title}</Text>
-      {photos.length === 0 ? (
-        <Text style={s.small}>Aucune photo.</Text>
-      ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {photos.map((p) => (
-            <View key={p.id} style={{ width: "48.5%" }} wrap={false}>
-              <Image src={{ data: p.small, format: "jpg" }} style={{ width: "100%", maxHeight: 190, objectFit: "contain" }} />
-              <Text style={s.small}>
-                {p.caption ? `${p.caption} — ` : ""}prise le {fmtDateTime(p.takenAt)}
-              </Text>
-            </View>
-          ))}
+    <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
+      {row.map((p) => (
+        <View key={p.id} style={{ width: "48.5%" }}>
+          <Image src={{ data: p.small, format: "jpg" }} style={{ height: 190, objectFit: "contain" }} />
+          <Text style={s.small}>
+            {p.caption ? `${p.caption} — ` : ""}prise le {fmtDateTime(p.takenAt)}
+          </Text>
         </View>
-      )}
+      ))}
+    </View>
+  );
+}
+
+// Lignes de 2 photos, chaque ligne insécable, et le titre soudé à la première ligne
+// (jamais un titre seul en bas de page). Pas de grille flexWrap à vignettes insécables :
+// react-pdf plante quand une vignette tombe sur un saut de page.
+function Photos({ title, photos }: { title: string; photos: (PhotoWithBytes & { small: Buffer })[] }) {
+  if (photos.length === 0)
+    return (
+      <View style={{ marginBottom: 8 }} wrap={false}>
+        <Text style={s.h3}>{title}</Text>
+        <Text style={s.small}>Aucune photo.</Text>
+      </View>
+    );
+  const [first, ...rest] = pairs(photos);
+  return (
+    <View style={{ marginBottom: 4 }}>
+      <View wrap={false}>
+        <Text style={s.h3}>{title}</Text>
+        <PhotoRow row={first} />
+      </View>
+      {rest.map((row) => (
+        <View key={row[0].id} wrap={false}>
+          <PhotoRow row={row} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -65,6 +92,8 @@ export async function renderInventoryPdf(
     <Document title={TITLE} author={c.ownerName} language="fr">
       <Page size="A4" style={s.page}>
         <Header left={TITLE} />
+        {/* éléments fixes en tête : placés en fin de page, react-pdf plante sur les longs documents */}
+        <Footer left="État des lieux d'entrée" />
         <Text style={s.title}>{TITLE}</Text>
         <Text style={s.p}>
           Établi contradictoirement entre les parties, conformément à l&apos;article 3-2 de la loi n° 89-462 du 6 juillet 1989 et au
@@ -164,9 +193,8 @@ export async function renderInventoryPdf(
           />
         </View>
         {signatures.length > 0 && <CertificateSection signatures={signatures} />}
-        <Footer left="État des lieux d'entrée" />
       </Page>
     </Document>
   );
-  return new Uint8Array(await renderToBuffer(doc));
+  return stampPageNumbers(new Uint8Array(await renderToBuffer(doc)));
 }

@@ -3,6 +3,7 @@ import type { Signature } from "@prisma/client";
 import { leaseSections, type LeaseConditions, type Section } from "./template";
 import { Footer, Header, Table, registerFonts, s } from "../pdf/styles";
 import { CertificateSection, SignatureBoxes } from "../pdf/certificate";
+import { stampPageNumbers } from "../pdf/merge";
 
 const TITLE = "Contrat de location — Logement meublé";
 
@@ -50,6 +51,7 @@ export async function renderLeasePdf(
     <Document title={TITLE} author={lease.conditions.ownerName} language="fr">
       <Page size="A4" style={s.page}>
         <Header left={TITLE} />
+        <Footer left={TITLE} />
         <Body sections={sections} />
         <SignatureBoxes
           boxes={[
@@ -58,9 +60,8 @@ export async function renderLeasePdf(
           ]}
         />
         {signatures.length > 0 && <CertificateSection signatures={signatures} />}
-        <Footer left={TITLE} />
       </Page>
     </Document>
   );
-  return new Uint8Array(await renderToBuffer(doc));
+  return stampPageNumbers(new Uint8Array(await renderToBuffer(doc)));
 }

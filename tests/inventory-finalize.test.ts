@@ -100,3 +100,28 @@ test("finalizeInventory stores the PDF once and emails both parties", async () =
   const inv = await db.inventory.findUniqueOrThrow({ where: { id: invId } });
   expect(inv.entreePdfKey).toBe(`inventories/${invId}/edl-entree.pdf`);
 });
+
+test("PDF renders whatever the photo layout across page breaks (portrait photos, all graded, both signatures)", async () => {
+  const jpg = await sharp({ create: { width: 750, height: 1000, channels: 3, background: "#7a9" } }).jpeg().toBuffer();
+  const inv = await db.inventory.findFirstOrThrow();
+  const st = inv.structure as unknown as import("@/lib/inventory/template").InventoryStructure;
+  const values: Record<string, string> = { ...(inv.values as Record<string, string>), "ident.datetime": "2026-11-28T10:00", "sign.entree.place": "Toulouse", "meter.0.entree": "1000", "key.0.entree": "2" };
+  for (const r of st.rooms) r.elements.forEach((_, i) => (values[`room.${r.key}.${i}.entree`] = "B"));
+  for (const f of st.furniture) values[`furn.${f.key}.entree`] = "B";
+  const sections = ["meters", ...st.rooms.map((r) => r.key), "furniture"];
+  const sig = (role: "OWNER" | "TENANT") => ({ id: role, docType: "INVENTORY" as const, docId: invId, phase: "ENTREE" as const, role, signerName: role, mention: "Certifié exact", imagePng: PNG, ip: "1.2.3.4", userAgent: "ua", contentHash: "h", passwordVerified: role === "TENANT", signedAt: new Date() });
+  for (const perSection of [1, 2, 3]) {
+    const photos = sections.flatMap((sectionKey, si) =>
+      Array.from({ length: perSection }, (_, k) => ({ id: `${si}-${k}`, inventoryId: invId, phase: "ENTREE" as const, sectionKey, r2Key: `k${si}-${k}`, caption: null, takenAt: new Date(), createdAt: new Date(), bytes: jpg })),
+    );
+    const bytes = await renderInventoryPdf({ structure: st, values, conditions: example.conditions as never }, photos, [sig("OWNER"), sig("TENANT")]);
+    expect(bytes.byteLength).toBeGreaterThan(1000);
+  }
+}, 120_000);
+
+test("PDF pages are numbered « Page X / Y »", async () => {
+  const inv = await db.inventory.findFirstOrThrow();
+  const bytes = await renderInventoryPdf({ structure: inv.structure as never, values: inv.values as never, conditions: example.conditions as never }, [], []);
+  const text = (await pdfParse(Buffer.from(bytes))).text;
+  expect(text).toMatch(/Page 1 \/ \d+/);
+});

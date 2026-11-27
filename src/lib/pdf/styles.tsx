@@ -46,7 +46,7 @@ export function Footer({ left }: { left: string }) {
   return (
     <View style={s.footer} fixed>
       <Text>{left}</Text>
-      <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`} />
+      {/* « Page X / Y » est ajouté après rendu (stampPageNumbers) : un texte dynamique fixe fait planter react-pdf */}
     </View>
   );
 }
