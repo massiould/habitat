@@ -134,6 +134,11 @@ export default function AdminPage() {
           <p className="text-sm">
             {inv.locked ? "Signé et envoyé ✓" : `${inv.photos} photo(s) · signatures : ${inv.signatures.length}/2`}{" "}
             {inv.hasPdf && <a className="underline" href="/api/inventory/download">Télécharger le PDF</a>}
+            {!inv.locked && inv.signatures.length === 2 && (
+              <button className="underline" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); alert(r.ok ? "État des lieux envoyé" : "Échec : " + (await r.json()).error); load(); }}>
+                L&apos;envoi a échoué — réessayer
+              </button>
+            )}
           </p>
         )}
         <a className="btn-primary text-center" href="/edl">{inv?.locked ? "Voir l'état des lieux" : "Faire l'état des lieux"}</a>
