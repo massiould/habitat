@@ -14,8 +14,8 @@ export function GradePicker({ value, onChange, disabled }: { value?: string; onC
             type="button"
             disabled={disabled}
             onClick={() => onChange(on ? "" : g.code)}
-            className={`min-h-11 rounded-lg border text-base font-semibold ${on ? "border-blue-700 bg-blue-700 text-white" : "bg-white"}`}
-            style={on ? {} : { borderColor: "var(--line)" }}
+            className="min-h-11 rounded-[10px] border text-base font-semibold transition disabled:opacity-60"
+            style={on ? { background: "var(--accent)", borderColor: "var(--accent)", color: "#fff" } : { background: "#fff", borderColor: "var(--line-strong)" }}
             title={g.label}
           >
             {g.code}
@@ -27,11 +27,11 @@ export function GradePicker({ value, onChange, disabled }: { value?: string; onC
 }
 
 export function TextIn({ k, v, set, placeholder, disabled, area }: { k: string; v: Record<string, string>; set: SetFn; placeholder?: string; disabled?: boolean; area?: boolean }) {
-  const cls = "w-full rounded-lg border bg-white px-3 py-2 text-base";
+  const cls = "w-full rounded-[10px] border bg-white px-3 py-2.5 text-base outline-none focus:border-[var(--accent)]";
   return area ? (
-    <textarea className={cls} style={{ borderColor: "var(--line)" }} rows={3} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
+    <textarea className={cls} style={{ borderColor: "var(--line-strong)" }} rows={3} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
   ) : (
-    <input className={cls} style={{ borderColor: "var(--line)" }} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
+    <input className={cls} style={{ borderColor: "var(--line-strong)" }} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
   );
 }
 
@@ -41,7 +41,7 @@ export function ElementCard({ title, prefix, v, set, disabled, extra }: { title:
       {extra ? (
         <TextIn k={`${prefix}.label`} v={v} set={set} placeholder="Autre élément (nom)" disabled={disabled} />
       ) : (
-        <p className="font-medium">{title}</p>
+        <p className="font-semibold">{title}</p>
       )}
       <TextIn k={`${prefix}.nature`} v={v} set={set} placeholder="Nature / matériau / couleur" disabled={disabled} />
       <GradePicker value={v[`${prefix}.entree`]} onChange={(x) => set(`${prefix}.entree`, x)} disabled={disabled} />

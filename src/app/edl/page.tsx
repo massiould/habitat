@@ -64,26 +64,32 @@ export default function EdlPage() {
   const photosOf = (k: string) => data.photos.filter((p) => p.sectionKey === k);
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4 pb-32">
-      <header className="flex items-center justify-between gap-2">
-        <a href="/admin" className="text-sm underline">← Tableau de bord</a>
-        <span className={`rounded-full px-3 py-1 text-xs ${pending ? "bg-amber-100 text-amber-900" : "bg-green-100 text-green-900"}`}>
-          {locked ? "Verrouillé" : pending ? `${pending} en attente` : "Enregistré ✓"}
+    <>
+    <header className="sticky top-0 z-20 border-b backdrop-blur" style={{ borderColor: "var(--line)", background: "rgb(255 255 255 / 0.9)" }}>
+      <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-2 px-4">
+        <a href="/admin" className="link text-sm">← Tableau de bord</a>
+        <span className={`badge ${locked ? "badge-neutral" : pending ? "badge-wait" : "badge-ok"}`}>
+          {locked ? "Verrouillé" : pending ? `${pending} en attente` : "Enregistré"}
         </span>
-      </header>
-      {error && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{error}</p>}
+      </div>
+      <div className="h-1 w-full" style={{ background: "var(--line)" }}>
+        <div className="h-1 transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%`, background: "var(--accent)" }} />
+      </div>
+    </header>
+    <main className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-6 pb-32">
+      {error && <p className="notice notice-warn">{error}</p>}
       {locked && (
-        <div className="card text-sm">
-          État des lieux d&apos;entrée signé.{" "}
-          {data.hasPdf && <a className="underline" href="/api/inventory/download">Télécharger le PDF</a>}
+        <div className="notice notice-ok flex flex-wrap items-center justify-between gap-2">
+          <span>État des lieux d&apos;entrée signé.</span>
+          {data.hasPdf && <a className="link" href="/api/inventory/download">Télécharger le PDF</a>}
         </div>
       )}
 
       <div>
-        <p className="text-xs" style={{ color: "var(--muted)" }}>
-          Étape {step + 1} / {steps.length}
+        <p className="eyebrow">
+          État des lieux d&apos;entrée · étape {step + 1} / {steps.length}
         </p>
-        <h1 className="text-xl font-semibold">{cur.title}</h1>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{cur.title}</h1>
       </div>
 
       {cur.key.startsWith("room:") && (
@@ -194,15 +200,19 @@ export default function EdlPage() {
         </div>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 border-t bg-white p-3" style={{ borderColor: "var(--line)" }}>
+      <nav className="fixed inset-x-0 bottom-0 border-t bg-white/95 p-3 backdrop-blur" style={{ borderColor: "var(--line)", boxShadow: "0 -4px 16px rgb(16 24 40 / 0.06)" }}>
         <div className="mx-auto flex max-w-xl items-center gap-2">
-          <button className="btn flex-1" disabled={step === 0} onClick={() => setStep(step - 1)}>◀ Précédent</button>
-          <select className="w-14 rounded-lg border bg-white py-3 text-center" style={{ borderColor: "var(--line)" }} value={step} onChange={(e) => setStep(Number(e.target.value))} aria-label="Aller à l'étape">
-            {steps.map((x, i) => <option key={x.key} value={i}>{i + 1}. {x.title}</option>)}
-          </select>
-          <button className="btn-primary flex-1" disabled={step >= steps.length - 1} onClick={() => setStep(step + 1)}>Suivant ▶</button>
+          <button className="btn flex-1" disabled={step === 0} onClick={() => setStep(step - 1)}>← Précédent</button>
+          <label className="relative flex h-[50px] w-16 items-center justify-center rounded-[10px] border bg-white text-sm font-semibold" style={{ borderColor: "var(--line-strong)" }}>
+            {step + 1}/{steps.length}
+            <select className="absolute inset-0 opacity-0" value={step} onChange={(e) => setStep(Number(e.target.value))} aria-label="Aller à l'étape">
+              {steps.map((x, i) => <option key={x.key} value={i}>{i + 1}. {x.title}</option>)}
+            </select>
+          </label>
+          <button className="btn-primary flex-1" disabled={step >= steps.length - 1} onClick={() => setStep(step + 1)}>Suivant →</button>
         </div>
       </nav>
     </main>
+    </>
   );
 }

@@ -1,33 +1,103 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #fafaf9;
-  --fg: #1c1917;
-  --muted: #78716c;
-  --line: #d6d3d1;
-  --accent: #1d4ed8;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --fg: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --accent: #1e3a5f;
+  --accent-hover: #16304f;
+  --accent-soft: #eef2f8;
+  --ok: #15803d;
+  --ok-soft: #ecfdf3;
+  --warn: #b45309;
+  --warn-soft: #fff7ed;
+  --danger: #b91c1c;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 @layer components {
-  .field { @apply flex flex-col gap-1 text-sm; }
-  .field > span { color: var(--muted); }
+  /* champs */
+  .field { @apply flex flex-col gap-1.5 text-sm; }
+  .field > span { @apply font-medium; color: #374151; }
   .field input, .field select, .field textarea {
-    @apply rounded-lg border bg-white px-3 py-2.5 text-base;
-    border-color: var(--line);
+    @apply rounded-[10px] border px-3 py-2.5 text-base outline-none transition;
+    background: var(--surface);
+    border-color: var(--line-strong);
   }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgb(30 58 95 / 0.12);
+  }
+  .field input:disabled, .field select:disabled, .field textarea:disabled { background: #f9fafb; color: var(--muted); }
+
+  /* boutons */
   .btn-primary {
-    @apply rounded-lg px-4 py-3 font-medium text-white disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-3 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--accent);
+    box-shadow: var(--shadow);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-[10px] border px-4 py-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--fg);
+  }
+  .btn:hover:not(:disabled) { background: #f9fafb; }
+  .link { @apply font-medium underline-offset-4 hover:underline; color: var(--accent); }
+
+  /* surfaces */
+  .card {
+    @apply rounded-[14px] border p-5;
+    background: var(--surface);
+    border-color: var(--line);
+    box-shadow: var(--shadow);
+  }
+  .card-title { @apply text-base font-semibold tracking-tight; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.08em]; color: var(--muted); }
+  .muted { color: var(--muted); }
+
+  /* pastilles d'état */
+  .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap; }
+  .badge::before { content: ""; @apply h-1.5 w-1.5 rounded-full; background: currentColor; }
+  .badge-ok { background: var(--ok-soft); color: var(--ok); }
+  .badge-wait { background: var(--warn-soft); color: var(--warn); }
+  .badge-neutral { background: #f3f4f6; color: #4b5563; }
+
+  /* encadrés */
+  .notice { @apply rounded-[10px] border px-4 py-3 text-sm; }
+  .notice-warn { background: var(--warn-soft); border-color: #fed7aa; color: #7c2d12; }
+  .notice-ok { background: var(--ok-soft); border-color: #bbf7d0; color: #14532d; }
+  .notice-info { background: var(--accent-soft); border-color: #d6e0ee; color: var(--accent); }
+
+  /* numéro d'étape */
+  .step-num {
+    @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white;
     background: var(--accent);
   }
-  .btn {
-    @apply rounded-lg border bg-white px-4 py-3 font-medium disabled:opacity-50;
+  .step-num.done { background: var(--ok); }
+
+  /* document (aperçu du bail) */
+  .paper {
+    @apply rounded-[6px] border px-5 py-8 sm:px-10 sm:py-12;
+    background: #fff;
     border-color: var(--line);
+    box-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 24px rgb(16 24 40 / 0.06);
+    font-family: var(--font-serif), Georgia, "Times New Roman", serif;
   }
-  .card { @apply rounded-xl border bg-white p-4; border-color: var(--line); }
 }

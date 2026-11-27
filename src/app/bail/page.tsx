@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import LeasePreview from "@/components/LeasePreview";
 import SignaturePad from "@/components/SignaturePad";
-import LogoutButton from "@/components/LogoutButton";
+import AppHeader from "@/components/AppHeader";
 import type { LeaseFieldDef, Section } from "@/lib/lease/template";
 
 type Data = {
@@ -66,105 +66,174 @@ export default function BailPage() {
     await load();
   }
 
-  if (!data) return <main className="p-4">Chargement…</main>;
+  if (!data) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   const mine = data.fieldDefs.filter((f) => f.filledBy === data.role);
   const mySig = data.signatures.find((s) => s.role === data.role);
   const otherSig = data.signatures.find((s) => s.role !== data.role);
   const allMissing = [...data.missing.OWNER, ...data.missing.TENANT];
+  const myMissing = data.missing[data.role];
+  const ownerSigned = data.signatures.some((s) => s.role === "OWNER");
+  const tenantSigned = data.signatures.some((s) => s.role === "TENANT");
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-4 pb-24">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Contrat de location</h1>
-        <div className="flex gap-4">
-          {data.role === "OWNER" && <a className="text-sm underline" href="/admin">Tableau de bord</a>}
-          <LogoutButton />
+    <>
+      <AppHeader links={data.role === "OWNER" ? [{ href: "/admin", label: "Tableau de bord" }] : []} />
+      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pt-8 pb-24">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">{data.role === "OWNER" ? "Espace bailleur" : "Espace locataire"}</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Contrat de location</h1>
+            <p className="mt-1 text-sm muted">Logement meublé · {data.names.owner} → {data.names.tenant}</p>
+          </div>
+          {data.locked ? <span className="badge badge-ok">Signé par les deux parties</span> : <span className="badge badge-wait">En attente de signature</span>}
         </div>
-      </header>
 
-      {data.locked && (
-        <div className="card flex flex-col gap-2 border-green-600">
-          <p className="font-medium">Le bail est signé par les deux parties.</p>
-          <p className="text-sm">Téléchargez-le et gardez-en une copie : il contient ses annexes.</p>
-          {data.hasPdf && <a className="btn-primary text-center" href="/api/lease/download">Télécharger le bail signé (PDF)</a>}
-          {data.inventoryHasPdf && <a className="btn text-center" href="/api/inventory/download">Télécharger l&apos;état des lieux d&apos;entrée (PDF)</a>}
-        </div>
-      )}
+        {!data.locked && (
+          <ol className="grid grid-cols-3 gap-2 text-[13px] sm:text-sm">
+            <Step n={1} label="Informations" done={myMissing.length === 0} />
+            <Step n={2} label="Relecture" done={myMissing.length === 0} />
+            <Step n={3} label="Signature" done={!!mySig} />
+          </ol>
+        )}
 
-      {!data.locked && (
-        <section className="card flex flex-col gap-4">
-          <h2 className="font-semibold">1. Vos informations</h2>
-          {mine.map((f) => (
-            <label key={f.key} className="field">
-              <span>
-                {f.label} {f.required && "*"}{" "}
-                {saving[f.key] === "saving" && "· enregistrement…"}
-                {saving[f.key] === "saved" && "· enregistré ✓"}
-                {saving[f.key] === "error" && <b className="text-red-700">· erreur</b>}
-              </span>
-              {f.type === "choice" ? (
-                <select defaultValue={data.fields[f.key] ?? ""} onChange={(e) => save(f.key, e.target.value)}>
-                  <option value="">— choisir —</option>
-                  {f.options!.map((o) => <option key={o}>{o}</option>)}
-                </select>
-              ) : (
-                <input
-                  type={f.type}
-                  defaultValue={data.fields[f.key] ?? ""}
-                  placeholder={f.placeholder}
-                  onChange={(e) => saveSoon(f.key, e.target.value.trim())}
-                  onBlur={(e) => save(f.key, e.target.value.trim())}
-                />
-              )}
-            </label>
-          ))}
-          <p className="text-sm" style={{ color: "var(--muted)" }}>
-            Chaque champ est enregistré automatiquement (vérifiez la mention « enregistré ✓ »). Modifier un champ après une signature annule les signatures.
-          </p>
-        </section>
-      )}
+        {data.locked && (
+          <section className="card flex flex-col gap-4">
+            <div className="notice notice-ok">
+              <p className="font-semibold">Le bail est signé par les deux parties.</p>
+              <p className="mt-0.5">Téléchargez-le et conservez-en une copie : il contient ses annexes.</p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {data.hasPdf && <a className="btn-primary flex-1" href="/api/lease/download">Télécharger le bail signé (PDF)</a>}
+              {data.inventoryHasPdf && <a className="btn flex-1" href="/api/inventory/download">Télécharger l&apos;état des lieux d&apos;entrée</a>}
+            </div>
+          </section>
+        )}
 
-      <section className="card flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">{data.locked ? "Le bail" : "2. Relisez le bail"}</h2>
-          <a className="text-sm underline" href="/api/lease/pdf" target="_blank">Aperçu PDF</a>
-        </div>
-        <LeasePreview sections={data.sections} />
-      </section>
-
-      {!data.locked && (
-        <section className="card flex flex-col gap-4">
-          <h2 className="font-semibold">3. Signature</h2>
-          <p className="text-sm">
-            Bailleur : {data.signatures.some((s) => s.role === "OWNER") ? "signé ✓" : "pas encore signé"} · Locataire :{" "}
-            {data.signatures.some((s) => s.role === "TENANT") ? "signé ✓" : "pas encore signé"}
-          </p>
-          {allMissing.length > 0 ? (
-            <p className="text-amber-800">Avant de signer, il reste à compléter : {allMissing.join(", ")}.</p>
-          ) : mySig ? (
-            <p>
-              Vous avez signé le {new Date(mySig.signedAt).toLocaleString("fr-FR")}.{" "}
-              {otherSig ? "" : "En attente de la signature de l'autre partie."}
+        {!data.locked && (
+          <section className="card flex flex-col gap-5">
+            <SectionTitle n={1} title="Vos informations" subtitle="Elles figureront dans le bail. Les champs marqués * sont obligatoires." done={myMissing.length === 0} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {mine.map((f) => (
+                <label key={f.key} className="field">
+                  <span className="flex items-center justify-between gap-2">
+                    <span>
+                      {f.label} {f.required && <span style={{ color: "var(--danger)" }}>*</span>}
+                    </span>
+                    <SaveState state={saving[f.key]} />
+                  </span>
+                  {f.type === "choice" ? (
+                    <select defaultValue={data.fields[f.key] ?? ""} onChange={(e) => save(f.key, e.target.value)}>
+                      <option value="">— choisir —</option>
+                      {f.options!.map((o) => <option key={o}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      type={f.type}
+                      defaultValue={data.fields[f.key] ?? ""}
+                      placeholder={f.placeholder}
+                      onChange={(e) => saveSoon(f.key, e.target.value.trim())}
+                      onBlur={(e) => save(f.key, e.target.value.trim())}
+                    />
+                  )}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs muted">
+              Chaque champ est enregistré automatiquement. Modifier un champ après une signature annule les signatures déjà données.
             </p>
-          ) : (
-            <>
-              <label className="field">
-                <span>Votre nom et prénom</span>
-                <input value={signerName} onChange={(e) => setSignerName(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Recopiez « Lu et approuvé »</span>
-                <input value={mention} onChange={(e) => setMention(e.target.value)} placeholder="Lu et approuvé" />
-              </label>
-              <SignaturePad onChange={setPng} />
-              <button className="btn-primary" disabled={busy || !png || !mention || !signerName} onClick={sign}>
-                {busy ? "Envoi…" : "Signer le bail"}
-              </button>
-            </>
-          )}
-          {msg && <p>{msg}</p>}
+          </section>
+        )}
+
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            {data.locked ? (
+              <h2 className="card-title">Le bail</h2>
+            ) : (
+              <SectionTitle n={2} title="Relisez le bail" subtitle="Texte complet, tel qu'il sera signé." />
+            )}
+            <a className="btn shrink-0 px-3 py-2 text-sm" href="/api/lease/pdf" target="_blank">Aperçu PDF</a>
+          </div>
+          <div className="paper">
+            <LeasePreview sections={data.sections} />
+          </div>
         </section>
-      )}
-    </main>
+
+        {!data.locked && (
+          <section className="card flex flex-col gap-5">
+            <SectionTitle n={3} title="Signature" subtitle="Signature électronique, valant paraphe de chaque page et des annexes." done={!!mySig} />
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <SignerChip label="Bailleur" ok={ownerSigned} />
+              <SignerChip label="Locataire" ok={tenantSigned} />
+            </div>
+            {allMissing.length > 0 ? (
+              <div className="notice notice-warn">
+                <p className="font-semibold">Avant de signer, il reste à compléter :</p>
+                <p className="mt-0.5">{allMissing.join(", ")}.</p>
+              </div>
+            ) : mySig ? (
+              <div className="notice notice-ok">
+                Vous avez signé le {new Date(mySig.signedAt).toLocaleString("fr-FR")}.{" "}
+                {otherSig ? "" : "En attente de la signature de l'autre partie."}
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="field">
+                    <span>Votre nom et prénom</span>
+                    <input value={signerName} onChange={(e) => setSignerName(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Recopiez « Lu et approuvé »</span>
+                    <input value={mention} onChange={(e) => setMention(e.target.value)} placeholder="Lu et approuvé" />
+                  </label>
+                </div>
+                <SignaturePad onChange={setPng} />
+                <button className="btn-primary" disabled={busy || !png || !mention || !signerName} onClick={sign}>
+                  {busy ? "Signature en cours…" : "Signer le bail"}
+                </button>
+              </>
+            )}
+            {msg && <p className="notice notice-info">{msg}</p>}
+          </section>
+        )}
+      </main>
+    </>
+  );
+}
+
+function Step({ n, label, done }: { n: number; label: string; done: boolean }) {
+  return (
+    <li className="flex items-center gap-2 rounded-[10px] border bg-white px-2.5 py-2" style={{ borderColor: "var(--line)" }}>
+      <span className={`step-num h-6! w-6! text-xs! ${done ? "done" : ""}`}>{done ? "✓" : n}</span>
+      <span className="truncate font-medium">{label}</span>
+    </li>
+  );
+}
+
+function SectionTitle({ n, title, subtitle, done }: { n: number; title: string; subtitle?: string; done?: boolean }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className={`step-num ${done ? "done" : ""}`}>{done ? "✓" : n}</span>
+      <div>
+        <h2 className="card-title">{title}</h2>
+        {subtitle && <p className="text-sm muted">{subtitle}</p>}
+      </div>
+    </div>
+  );
+}
+
+function SaveState({ state }: { state?: "saving" | "saved" | "error" }) {
+  if (state === "saving") return <span className="text-xs font-normal muted">Enregistrement…</span>;
+  if (state === "saved") return <span className="text-xs font-semibold" style={{ color: "var(--ok)" }}>Enregistré ✓</span>;
+  if (state === "error") return <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>Erreur</span>;
+  return null;
+}
+
+function SignerChip({ label, ok }: { label: string; ok: boolean }) {
+  return (
+    <div className="flex items-center justify-between rounded-[10px] border px-3 py-2" style={{ borderColor: "var(--line)" }}>
+      <span className="font-medium">{label}</span>
+      {ok ? <span className="badge badge-ok">Signé</span> : <span className="badge badge-neutral">En attente</span>}
+    </div>
   );
 }
