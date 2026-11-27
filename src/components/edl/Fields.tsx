@@ -1,0 +1,51 @@
+"use client";
+import { GRADES } from "@/lib/inventory/template";
+
+type SetFn = (key: string, value: string) => void;
+
+export function GradePicker({ value, onChange, disabled }: { value?: string; onChange: (v: string) => void; disabled?: boolean }) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5">
+      {GRADES.map((g) => {
+        const on = value === g.code;
+        return (
+          <button
+            key={g.code}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange(on ? "" : g.code)}
+            className={`min-h-11 rounded-lg border text-base font-semibold ${on ? "border-blue-700 bg-blue-700 text-white" : "bg-white"}`}
+            style={on ? {} : { borderColor: "var(--line)" }}
+            title={g.label}
+          >
+            {g.code}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function TextIn({ k, v, set, placeholder, disabled, area }: { k: string; v: Record<string, string>; set: SetFn; placeholder?: string; disabled?: boolean; area?: boolean }) {
+  const cls = "w-full rounded-lg border bg-white px-3 py-2 text-base";
+  return area ? (
+    <textarea className={cls} style={{ borderColor: "var(--line)" }} rows={3} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
+  ) : (
+    <input className={cls} style={{ borderColor: "var(--line)" }} value={v[k] ?? ""} placeholder={placeholder} disabled={disabled} onChange={(e) => set(k, e.target.value)} />
+  );
+}
+
+export function ElementCard({ title, prefix, v, set, disabled, extra }: { title: string; prefix: string; v: Record<string, string>; set: SetFn; disabled?: boolean; extra?: boolean }) {
+  return (
+    <div className="card flex flex-col gap-2">
+      {extra ? (
+        <TextIn k={`${prefix}.label`} v={v} set={set} placeholder="Autre élément (nom)" disabled={disabled} />
+      ) : (
+        <p className="font-medium">{title}</p>
+      )}
+      <TextIn k={`${prefix}.nature`} v={v} set={set} placeholder="Nature / matériau / couleur" disabled={disabled} />
+      <GradePicker value={v[`${prefix}.entree`]} onChange={(x) => set(`${prefix}.entree`, x)} disabled={disabled} />
+      <TextIn k={`${prefix}.obs`} v={v} set={set} placeholder="Observations" disabled={disabled} />
+    </div>
+  );
+}
