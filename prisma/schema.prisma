@@ -1,0 +1,82 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  TENANT
+}
+
+enum DocType {
+  LEASE
+  INVENTORY
+}
+
+enum Phase {
+  ENTREE
+  SORTIE
+}
+
+model User {
+  id           String  @id @default(cuid())
+  username     String  @unique
+  passwordHash String
+  role         Role
+  active       Boolean @default(true)
+}
+
+model Lease {
+  id           String    @id @default(cuid())
+  conditions   Json
+  ownerFields  Json      @default("{}")
+  tenantFields Json      @default("{}")
+  lockedAt     DateTime?
+  pdfKey       String?
+}
+
+model Signature {
+  id               String   @id @default(cuid())
+  docType          DocType
+  docId            String
+  phase            Phase?
+  role             Role
+  signerName       String
+  mention          String
+  imagePng         String
+  ip               String
+  userAgent        String
+  contentHash      String
+  passwordVerified Boolean  @default(false)
+  signedAt         DateTime @default(now())
+}
+
+model Inventory {
+  id             String    @id @default(cuid())
+  leaseId        String
+  structure      Json
+  values         Json      @default("{}")
+  entreeLockedAt DateTime?
+  entreePdfKey   String?
+}
+
+model Photo {
+  id          String   @id @default(cuid())
+  inventoryId String
+  phase       Phase
+  sectionKey  String
+  r2Key       String   @unique
+  caption     String?
+  takenAt     DateTime
+}
+
+model Annex {
+  id       String @id @default(cuid())
+  title    String
+  position Int
+  r2Key    String
+}
