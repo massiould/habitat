@@ -1,0 +1,53 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { resetDb } from "./helpers";
+import { db } from "@/lib/db";
+
+const session: { userId?: string; role?: "OWNER" | "TENANT" } = {};
+vi.mock("@/lib/session", () => ({ getSession: async () => session }));
+
+import { createTenantAccess, ensureOwner, hashPassword, requireRole, verifyCredentials } from "@/lib/auth";
+
+beforeEach(async () => {
+  await resetDb();
+  delete session.userId;
+  delete session.role;
+});
+
+describe("verifyCredentials", () => {
+  test("accepts right password, rejects wrong one and inactive users", async () => {
+    await db.user.create({ data: { username: "u1", passwordHash: await hashPassword("secret"), role: "TENANT" } });
+    expect((await verifyCredentials("u1", "secret"))?.username).toBe("u1");
+    expect(await verifyCredentials("u1", "nope")).toBeNull();
+    await db.user.update({ where: { username: "u1" }, data: { active: false } });
+    expect(await verifyCredentials("u1", "secret")).toBeNull();
+  });
+
+  test("ensureOwner creates the owner from env", async () => {
+    await ensureOwner();
+    expect((await verifyCredentials("bailleur", "owner-pass"))?.role).toBe("OWNER");
+  });
+});
+
+describe("createTenantAccess", () => {
+  test("replaces the previous tenant", async () => {
+    const a = await createTenantAccess();
+    const b = await createTenantAccess();
+    expect(await db.user.count({ where: { role: "TENANT" } })).toBe(1);
+    expect(a.password).toHaveLength(12);
+    expect(b.username).toMatch(/^locataire-\d{4}$/);
+    expect(await verifyCredentials(a.username, a.password)).toBeNull();
+    expect(await verifyCredentials(b.username, b.password)).not.toBeNull();
+  });
+});
+
+describe("requireRole", () => {
+  test("throws 403 for a tenant on owner routes, 401 without session", async () => {
+    const t = await createTenantAccess();
+    const u = await verifyCredentials(t.username, t.password);
+    await expect(requireRole("OWNER")).rejects.toMatchObject({ status: 401 });
+    session.userId = u!.id;
+    session.role = "TENANT";
+    await expect(requireRole("OWNER")).rejects.toMatchObject({ status: 403 });
+    expect((await requireRole("TENANT")).id).toBe(u!.id);
+  });
+});
