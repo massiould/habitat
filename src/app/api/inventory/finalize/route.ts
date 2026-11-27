@@ -1,0 +1,13 @@
+import { requireRole } from "@/lib/auth";
+import { HttpError, route } from "@/lib/http";
+import { getInventory } from "@/lib/inventory/store";
+import { finalizeInventory } from "@/lib/inventory/finalize";
+import { bothSigned } from "@/lib/signing";
+
+export const POST = route(async () => {
+  await requireRole("OWNER");
+  const inv = await getInventory();
+  if (!(await bothSigned("INVENTORY", inv.id, "ENTREE"))) throw new HttpError(409, "Les deux signatures sont nécessaires");
+  await finalizeInventory(inv.id);
+  return Response.json({ ok: true });
+});

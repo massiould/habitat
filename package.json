@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "seed": "tsx scripts/seed.ts", "annexes": "tsx scripts/upload-annexes.ts",
+    "seed": "tsx scripts/seed.ts",
+    "annexes": "tsx scripts/upload-annexes.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -25,6 +26,7 @@
     "pdf-lib": "^1.17.1",
     "react": "19.1.0",
     "react-dom": "19.1.0",
+    "sharp": "^0.35.5",
     "signature_pad": "^5.1.7"
   },
   "devDependencies": {

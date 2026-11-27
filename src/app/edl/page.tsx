@@ -26,7 +26,10 @@ export default function EdlPage() {
   const [step, setStep] = useState(0);
   const load = useCallback(async () => {
     const r = await fetch("/api/inventory", { cache: "no-store" });
-    if (r.status === 401) return (window.location.href = "/login");
+    if (r.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     setData(await r.json());
   }, []);
   useEffect(() => {
