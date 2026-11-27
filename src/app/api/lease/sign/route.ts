@@ -25,6 +25,13 @@ export const POST = route(async (req: Request) => {
     ...clientInfo(req),
     content: leaseContent(lease),
   });
-  if (await bothSigned("LEASE", lease.id)) await finalizeLease(lease.id);
+  if (await bothSigned("LEASE", lease.id)) {
+    try {
+      await finalizeLease(lease.id);
+    } catch (e) {
+      console.error(e);
+      return Response.json({ ok: true, emailError: "Signature enregistrée, mais l'envoi du PDF par email a échoué. Le bailleur peut relancer l'envoi depuis le tableau de bord." });
+    }
+  }
   return Response.json({ ok: true });
 });

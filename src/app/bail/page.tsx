@@ -53,7 +53,7 @@ export default function BailPage() {
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
-    setMsg("Signature enregistrée.");
+    setMsg(d.emailError ?? "Signature enregistrée.");
     await load();
   }
 

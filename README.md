@@ -23,11 +23,15 @@ Voir `.env.example`. `SESSION_SECRET` : au moins 32 caractères aléatoires (`op
    de 16 caractères dans `GMAIL_APP_PASSWORD`.
 3. **Railway** : nouveau projet depuis le dépôt GitHub, ajouter PostgreSQL, renseigner les variables.
    Les migrations s'appliquent au démarrage.
-4. Données initiales (depuis la machine locale, avec `railway run`) :
+4. Données initiales, depuis la machine locale. `DATABASE_URL` de Railway pointe vers un hôte interne injoignable
+   de l'extérieur : utiliser l'URL publique de la base (`DATABASE_PUBLIC_URL`, onglet Variables du service PostgreSQL) :
    ```bash
-   railway run npm run seed -- private/seed.json
-   railway run npm run annexes -- notice-information.pdf "DDT 372213.pdf" ERRIAL_….pdf
+   export DATABASE_URL="<DATABASE_PUBLIC_URL>"   # + variables R2_* pour les annexes
+   npm run seed -- private/seed.json
+   npm run annexes -- notice-information.pdf "DDT 372213.pdf" ERRIAL_….pdf
    ```
+5. Après une répétition : `npx tsx scripts/reset-rehearsal.ts --yes`, **et** effacer les données du site sur le
+   téléphone (réglages du navigateur), sinon un brouillon ou une photo en attente repartirait dans le vrai état des lieux.
 
 ## Développement
 

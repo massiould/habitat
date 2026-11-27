@@ -33,9 +33,11 @@ export type SignInput = {
 
 export async function recordSignature(i: SignInput): Promise<Signature> {
   const where = { docType: i.docType, docId: i.docId, phase: i.phase ?? null, role: i.role };
-  const [, sig] = await db.$transaction([
-    db.signature.deleteMany({ where }),
-    db.signature.create({
+  return db.$transaction(async (tx) => {
+    // verrou par document et rôle : un double appui ne crée qu'une signature
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${i.docType}:${i.docId}:${i.phase ?? ""}:${i.role}`}))`;
+    await tx.signature.deleteMany({ where });
+    return tx.signature.create({
       data: {
         ...where,
         signerName: i.signerName,
@@ -46,9 +48,8 @@ export async function recordSignature(i: SignInput): Promise<Signature> {
         contentHash: contentHash(i.content),
         passwordVerified: i.passwordVerified ?? false,
       },
-    }),
-  ]);
-  return sig;
+    });
+  });
 }
 
 export async function invalidateSignatures(docType: DocType, docId: string, phase?: Phase): Promise<number> {

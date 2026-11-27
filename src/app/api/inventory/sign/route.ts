@@ -49,6 +49,13 @@ export const POST = route(async (req: Request) => {
     content: { structure: inv.s, values: inv.v, photoKeys },
     passwordVerified,
   });
-  if (await bothSigned("INVENTORY", inv.id, "ENTREE")) await finalizeInventory(inv.id);
+  if (await bothSigned("INVENTORY", inv.id, "ENTREE")) {
+    try {
+      await finalizeInventory(inv.id);
+    } catch (e) {
+      console.error(e);
+      return Response.json({ ok: true, emailError: "Signature enregistrée, mais l'envoi du PDF par email a échoué. Le bailleur peut relancer l'envoi depuis le tableau de bord." });
+    }
+  }
   return Response.json({ ok: true });
 });

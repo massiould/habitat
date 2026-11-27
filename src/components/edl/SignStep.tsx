@@ -25,6 +25,7 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(d.error ?? "Erreur");
+    if (d.emailError) alert(d.emailError);
     onDone();
   }
 
@@ -69,7 +70,7 @@ export default function SignStep({
   flush: () => Promise<void>;
   reload: () => Promise<void> | void;
 }) {
-  const photosPending = usePendingPhotos(() => reload()).length;
+  const photosPending = usePendingPhotos(() => reload()).filter((p) => !p.error).length;
   const s = data.structure;
   if (data.locked)
     return (

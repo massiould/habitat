@@ -7,7 +7,11 @@ export type QueueItem = {
   blob: Blob;
   takenAt: string;
   caption?: string;
+  /** Erreur définitive (ex. refus du serveur) : la photo est mise de côté. */
+  error?: string;
 };
+
+export class PermanentUploadError extends Error {}
 export type Uploader = (item: QueueItem) => Promise<void>;
 
 const STORE = "queue";
@@ -51,7 +55,11 @@ export class PhotoQueue {
     return this.tx("readonly", (s) => s.getAll() as IDBRequest<QueueItem[]>);
   }
   async pending(): Promise<number> {
-    return this.tx("readonly", (s) => s.count());
+    return (await this.items()).filter((i) => !i.error).length;
+  }
+  async remove(localId: string) {
+    await this.tx("readwrite", (s) => s.delete(localId));
+    this.emit();
   }
 
   /** Une passe d'envoi ; s'arrête à la première erreur (réseau probablement coupé). */
@@ -60,9 +68,15 @@ export class PhotoQueue {
     this.running = true;
     try {
       for (const it of await this.items()) {
+        if (it.error) continue;
         try {
           await this.uploader(it);
-        } catch {
+        } catch (e) {
+          if (e instanceof PermanentUploadError) {
+            await this.tx("readwrite", (s) => s.put({ ...it, error: e.message }));
+            this.emit();
+            continue;
+          }
           break;
         }
         await this.tx("readwrite", (s) => s.delete(it.localId));
@@ -74,14 +88,29 @@ export class PhotoQueue {
   }
 }
 
+/** Abonne `cb` aux changements de la file ; retourne la fonction de désabonnement. */
+export function watchQueue(q: PhotoQueue, cb: () => void): () => void {
+  const unsub = q.subscribe(cb);
+  return () => {
+    unsub();
+  };
+}
+
+async function check(r: Response, step: string) {
+  if (r.ok) return;
+  const msg = (await r.json().catch(() => ({})))?.error ?? `${step} : erreur ${r.status}`;
+  if ([400, 403, 404, 409, 413].includes(r.status)) throw new PermanentUploadError(msg);
+  throw new Error(msg);
+}
+
 export const httpUploader: Uploader = async (it) => {
   const pr = await fetch("/api/photos/presign", { method: "POST", body: JSON.stringify({ inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase }) });
-  if (!pr.ok) throw new Error(`presign ${pr.status}`);
+  await check(pr, "préparation");
   const { key, url } = await pr.json();
   const put = await fetch(url, { method: "PUT", body: it.blob, headers: { "content-type": "image/jpeg" } });
   if (!put.ok) throw new Error(`upload ${put.status}`);
   const reg = await fetch("/api/photos", { method: "POST", body: JSON.stringify({ key, inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase, takenAt: it.takenAt, caption: it.caption }) });
-  if (!reg.ok) throw new Error(`register ${reg.status}`);
+  await check(reg, "enregistrement");
 };
 
 let shared: PhotoQueue | null = null;

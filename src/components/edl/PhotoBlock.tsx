@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import imageCompression from "browser-image-compression";
-import { sharedQueue, type QueueItem } from "@/components/PhotoQueue";
+import { sharedQueue, watchQueue, type QueueItem } from "@/components/PhotoQueue";
+import { COMPRESS_OPTIONS } from "@/lib/inventory/photos";
 
 type ServerPhoto = { id: string; sectionKey: string; caption: string | null };
 
@@ -17,7 +18,7 @@ export function usePendingPhotos(onUploaded?: () => void) {
       prev = list.length;
     };
     refresh();
-    return () => void q.subscribe(refresh)();
+    return watchQueue(q, refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return items;
@@ -41,7 +42,9 @@ export default function PhotoBlock({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
   const [err, setErr] = useState("");
-  const pending = usePendingPhotos(onChange).filter((p) => p.sectionKey === sectionKey);
+  const queued = usePendingPhotos(onChange).filter((p) => p.sectionKey === sectionKey);
+  const pending = queued.filter((p) => !p.error);
+  const failed = queued.filter((p) => p.error);
   const [urls, setUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export default function PhotoBlock({
     for (const file of Array.from(files)) {
       setBusy((b) => b + 1);
       try {
-        const blob = await imageCompression(file, { maxWidthOrHeight: 1600, initialQuality: 0.7, fileType: "image/jpeg", useWebWorker: true });
+        const blob = await imageCompression(file, { ...COMPRESS_OPTIONS });
         await sharedQueue().enqueue({
           localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           inventoryId,
@@ -120,6 +123,12 @@ export default function PhotoBlock({
           </button>
         </>
       )}
+      {failed.map((p) => (
+        <div key={p.localId} className="flex items-center justify-between gap-2 rounded-lg bg-red-50 p-2 text-sm text-red-800">
+          <span>Photo non envoyée : {p.error}</span>
+          <button className="underline" onClick={() => sharedQueue().remove(p.localId)}>Retirer</button>
+        </div>
+      ))}
       {err && <p className="text-sm text-red-700">{err}</p>}
     </div>
   );
