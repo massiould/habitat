@@ -1,0 +1,102 @@
+// File d'envoi des photos, persistée dans IndexedDB : rien n'est perdu si le réseau coupe.
+export type QueueItem = {
+  localId: string;
+  inventoryId: string;
+  sectionKey: string;
+  phase: "ENTREE" | "SORTIE";
+  blob: Blob;
+  takenAt: string;
+  caption?: string;
+};
+export type Uploader = (item: QueueItem) => Promise<void>;
+
+const STORE = "queue";
+
+export class PhotoQueue {
+  private dbp: Promise<IDBDatabase>;
+  private running = false;
+  private listeners = new Set<() => void>();
+
+  constructor(private uploader: Uploader, dbName = "habitat-photos") {
+    this.dbp = new Promise((resolve, reject) => {
+      const r = indexedDB.open(dbName, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "localId" });
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+
+  private async tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    const db = await this.dbp;
+    return new Promise((resolve, reject) => {
+      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  subscribe(cb: () => void) {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  private emit() {
+    this.listeners.forEach((l) => l());
+  }
+
+  async enqueue(item: QueueItem) {
+    await this.tx("readwrite", (s) => s.put(item));
+    this.emit();
+  }
+  async items(): Promise<QueueItem[]> {
+    return this.tx("readonly", (s) => s.getAll() as IDBRequest<QueueItem[]>);
+  }
+  async pending(): Promise<number> {
+    return this.tx("readonly", (s) => s.count());
+  }
+
+  /** Une passe d'envoi ; s'arrête à la première erreur (réseau probablement coupé). */
+  async process(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (const it of await this.items()) {
+        try {
+          await this.uploader(it);
+        } catch {
+          break;
+        }
+        await this.tx("readwrite", (s) => s.delete(it.localId));
+        this.emit();
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+}
+
+export const httpUploader: Uploader = async (it) => {
+  const pr = await fetch("/api/photos/presign", { method: "POST", body: JSON.stringify({ inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase }) });
+  if (!pr.ok) throw new Error(`presign ${pr.status}`);
+  const { key, url } = await pr.json();
+  const put = await fetch(url, { method: "PUT", body: it.blob, headers: { "content-type": "image/jpeg" } });
+  if (!put.ok) throw new Error(`upload ${put.status}`);
+  const reg = await fetch("/api/photos", { method: "POST", body: JSON.stringify({ key, inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase, takenAt: it.takenAt, caption: it.caption }) });
+  if (!reg.ok) throw new Error(`register ${reg.status}`);
+};
+
+let shared: PhotoQueue | null = null;
+export function sharedQueue(): PhotoQueue {
+  if (!shared) {
+    shared = new PhotoQueue(httpUploader);
+    let delay = 2000;
+    const tick = async () => {
+      await shared!.process();
+      const n = await shared!.pending();
+      delay = n ? Math.min(delay * 2, 60000) : 2000;
+      setTimeout(tick, n ? delay : 3000);
+    };
+    window.addEventListener("online", () => shared!.process());
+    setTimeout(tick, 500);
+  }
+  return shared;
+}
