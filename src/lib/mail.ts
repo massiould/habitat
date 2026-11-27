@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
 export type MailInput = {
   to: string[];
@@ -7,7 +7,7 @@ export type MailInput = {
   attachments?: { filename: string; content: Uint8Array }[];
 };
 
-let transport: nodemailer.Transporter | null = null;
+let transport: Transporter | null = null;
 
 export async function sendMail(m: MailInput): Promise<void> {
   if (!transport)
