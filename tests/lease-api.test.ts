@@ -71,3 +71,10 @@ test("GET hides IBAN-free data shape and lists signatures", async () => {
   expect(data.role).toBe("TENANT");
   expect(Array.isArray(data.sections)).toBe(true);
 });
+
+test("GET tells the tenant when the signed inventory PDF can be downloaded", async () => {
+  await as("TENANT");
+  expect((await (await getLeaseRoute()).json()).inventoryHasPdf).toBe(false);
+  await db.inventory.updateMany({ data: { entreePdfKey: "inventories/x/edl-entree.pdf" } });
+  expect((await (await getLeaseRoute()).json()).inventoryHasPdf).toBe(true);
+});

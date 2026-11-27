@@ -343,7 +343,7 @@ export function leaseSections(c: LeaseConditions, f: Record<string, string>): Se
       blocks: [
         {
           kind: "p",
-          text: `Fait à ${v("signPlace")}, le ${d("signDate")}, en deux exemplaires originaux, dont un remis à chaque partie. Le présent bail est signé électroniquement ; chaque exemplaire est transmis par email à chacune des parties.`,
+          text: `Fait à ${v("signPlace")}, le ${d("signDate")}, en deux exemplaires originaux, dont un remis à chaque partie. Le présent bail est signé électroniquement ; chaque partie le télécharge depuis l'espace sécurisé de la location.`,
         },
         {
           kind: "p",

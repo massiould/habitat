@@ -3,15 +3,18 @@ import { route } from "@/lib/http";
 import { getLease } from "@/lib/lease/store";
 import { LEASE_FIELDS, leaseSections, missingFields } from "@/lib/lease/template";
 import { signaturesOf } from "@/lib/signing";
+import { db } from "@/lib/db";
 
 export const GET = route(async () => {
   const user = await requireRole("OWNER", "TENANT");
   const lease = await getLease();
   const sigs = await signaturesOf("LEASE", lease.id);
+  const inv = await db.inventory.findFirst({ where: { leaseId: lease.id }, select: { entreePdfKey: true } });
   return Response.json({
     role: user.role,
     locked: !!lease.lockedAt,
     hasPdf: !!lease.pdfKey,
+    inventoryHasPdf: !!inv?.entreePdfKey,
     fieldDefs: LEASE_FIELDS,
     fields: lease.fields,
     conditions: user.role === "OWNER" ? lease.c : undefined,

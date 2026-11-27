@@ -74,7 +74,7 @@ export default function EdlPage() {
       {error && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{error}</p>}
       {locked && (
         <div className="card text-sm">
-          État des lieux d&apos;entrée signé et envoyé.{" "}
+          État des lieux d&apos;entrée signé.{" "}
           {data.hasPdf && <a className="underline" href="/api/inventory/download">Télécharger le PDF</a>}
         </div>
       )}

@@ -9,6 +9,7 @@ type Data = {
   role: "OWNER" | "TENANT";
   locked: boolean;
   hasPdf: boolean;
+  inventoryHasPdf: boolean;
   fieldDefs: LeaseFieldDef[];
   fields: Record<string, string>;
   names: { owner: string; tenant: string };
@@ -53,7 +54,7 @@ export default function BailPage() {
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
-    setMsg(d.emailError ?? "Signature enregistrée.");
+    setMsg(d.pdfError ?? "Signature enregistrée.");
     await load();
   }
 
@@ -76,8 +77,9 @@ export default function BailPage() {
       {data.locked && (
         <div className="card flex flex-col gap-2 border-green-600">
           <p className="font-medium">Le bail est signé par les deux parties.</p>
-          <p className="text-sm">Il a été envoyé par email avec ses annexes.</p>
+          <p className="text-sm">Téléchargez-le et gardez-en une copie : il contient ses annexes.</p>
           {data.hasPdf && <a className="btn-primary text-center" href="/api/lease/download">Télécharger le bail signé (PDF)</a>}
+          {data.inventoryHasPdf && <a className="btn text-center" href="/api/inventory/download">Télécharger l&apos;état des lieux d&apos;entrée (PDF)</a>}
         </div>
       )}
 

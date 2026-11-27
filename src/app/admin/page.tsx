@@ -97,9 +97,9 @@ export default function AdminPage() {
             <li>Signature bailleur : {signed("OWNER") ? "✓" : "—"} · Signature locataire : {signed("TENANT") ? "✓" : "—"}</li>
             {signed("OWNER") && signed("TENANT") && (
               <li>
-                L&apos;envoi a échoué.{" "}
-                <button className="underline" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); alert(r.ok ? "Bail envoyé" : "Échec : " + (await r.json()).error); load(); }}>
-                  Réessayer l&apos;envoi
+                La création du PDF a échoué.{" "}
+                <button className="underline" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); alert(r.ok ? "PDF du bail créé" : "Échec : " + (await r.json()).error); load(); }}>
+                  Réessayer
                 </button>
               </li>
             )}
@@ -132,11 +132,11 @@ export default function AdminPage() {
         <h2 className="font-semibold">État des lieux d&apos;entrée</h2>
         {inv && (
           <p className="text-sm">
-            {inv.locked ? "Signé et envoyé ✓" : `${inv.photos} photo(s) · signatures : ${inv.signatures.length}/2`}{" "}
+            {inv.locked ? "Signé ✓" : `${inv.photos} photo(s) · signatures : ${inv.signatures.length}/2`}{" "}
             {inv.hasPdf && <a className="underline" href="/api/inventory/download">Télécharger le PDF</a>}
             {!inv.locked && inv.signatures.length === 2 && (
-              <button className="underline" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); alert(r.ok ? "État des lieux envoyé" : "Échec : " + (await r.json()).error); load(); }}>
-                L&apos;envoi a échoué — réessayer
+              <button className="underline" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); alert(r.ok ? "PDF de l'état des lieux créé" : "Échec : " + (await r.json()).error); load(); }}>
+                La création du PDF a échoué — réessayer
               </button>
             )}
           </p>

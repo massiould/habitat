@@ -25,7 +25,7 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(d.error ?? "Erreur");
-    if (d.emailError) alert(d.emailError);
+    if (d.pdfError) alert(d.pdfError);
     onDone();
   }
 
@@ -49,7 +49,7 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
       <SignaturePad onChange={setPng} />
       {err && <p className="text-sm text-red-700">{err}</p>}
       <button className="btn-primary" disabled={busy || !png || !mention || !name || (role === "TENANT" && !pw)} onClick={submit}>
-        {busy ? (role === "TENANT" ? "Signature et envoi des documents…" : "Envoi…") : "Signer"}
+        {busy ? (role === "TENANT" ? "Signature et création du PDF…" : "Envoi…") : "Signer"}
       </button>
     </div>
   );
@@ -76,7 +76,7 @@ export default function SignStep({
     return (
       <div className="card flex flex-col gap-2">
         <p className="font-medium">Signé par les deux parties ✓</p>
-        <p className="text-sm">Le PDF a été envoyé par email au locataire et au bailleur.</p>
+        <p className="text-sm">Le locataire peut aussi le télécharger depuis son espace, page du bail.</p>
         {data.hasPdf && <a className="btn-primary text-center" href="/api/inventory/download">Télécharger le PDF</a>}
       </div>
     );

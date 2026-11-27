@@ -79,12 +79,12 @@ test("sign accepts mention with odd case/spaces and finalizes when both signed",
   expect(sig.ip).toBe("9.9.9.9");
 });
 
-test("a failing email after the last signature still returns 200 with a warning", async () => {
+test("a failing PDF step after the last signature still returns 200 with a warning", async () => {
   const lease = await setup();
   await db.lease.update({ where: { id: lease.id }, data: { ownerFields, tenantFields } });
-  finalize.mockRejectedValueOnce(new Error("smtp down"));
+  finalize.mockRejectedValueOnce(new Error("r2 down"));
   await db.signature.create({ data: { docType: "LEASE", docId: lease.id, role: "TENANT", signerName: "M", mention: "Lu et approuvé", imagePng: "p", ip: "i", userAgent: "u", contentHash: "h" } });
   const r = await signLease(req({ signerName: "H", mention: "Lu et approuvé", imagePng: "data:image/png;base64,AA" }));
   expect(r.status).toBe(200);
-  expect((await r.json()).emailError).toMatch(/envoi/i);
+  expect((await r.json()).pdfError).toMatch(/tableau de bord/i);
 });

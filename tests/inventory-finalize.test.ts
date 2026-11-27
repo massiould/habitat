@@ -5,7 +5,6 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
-import type { MailInput } from "@/lib/mail";
 
 const { session, fin } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
@@ -82,23 +81,18 @@ test("PDF shows representative, photos and certificate", async () => {
   expect(bytes.byteLength).toBeLessThan(2_000_000);
 });
 
-test("finalizeInventory emails once and falls back to a link", async () => {
+test("finalizeInventory stores the PDF once and sends no email", async () => {
   const { finalizeInventory } = await vi.importActual<typeof import("@/lib/inventory/finalize")>("@/lib/inventory/finalize");
-  await db.lease.updateMany({ data: { tenantFields: { tenantEmail: "loc@x.fr" } } });
   for (const role of ["OWNER", "TENANT"] as const)
     await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role, signerName: role, mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
-  const mails: MailInput[] = [];
+  const puts: string[] = [];
   const deps = {
-    sendMail: async (m: MailInput) => void mails.push(m),
-    putObject: async () => {},
+    putObject: async (k: string) => void puts.push(k),
     getObject: async () => Buffer.alloc(0),
-    presignGet: async (k: string) => `https://r2/${k}`,
   };
-  await finalizeInventory(invId, deps, { maxAttachmentBytes: 10 });
   await finalizeInventory(invId, deps);
-  expect(mails).toHaveLength(1);
-  expect(mails[0].to.sort()).toEqual(["loc@x.fr", "owner@example.test"]);
-  expect(mails[0].text).toContain("https://r2/");
+  await finalizeInventory(invId, deps);
+  expect(puts).toEqual([`inventories/${invId}/edl-entree.pdf`]);
   const inv = await db.inventory.findUniqueOrThrow({ where: { id: invId } });
   expect(inv.entreePdfKey).toBe(`inventories/${invId}/edl-entree.pdf`);
 });

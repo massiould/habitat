@@ -30,7 +30,7 @@ export const POST = route(async (req: Request) => {
       await finalizeLease(lease.id);
     } catch (e) {
       console.error(e);
-      return Response.json({ ok: true, emailError: "Signature enregistrée, mais l'envoi du PDF par email a échoué. Le bailleur peut relancer l'envoi depuis le tableau de bord." });
+      return Response.json({ ok: true, pdfError: "Signature enregistrée, mais la création du PDF a échoué. Le bailleur peut la relancer depuis le tableau de bord." });
     }
   }
   return Response.json({ ok: true });
