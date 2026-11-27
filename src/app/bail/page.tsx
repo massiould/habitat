@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import LeasePreview from "@/components/LeasePreview";
 import SignaturePad from "@/components/SignaturePad";
-import AppHeader from "@/components/AppHeader";
+import AppShell from "@/components/AppShell";
 import type { LeaseFieldDef, Section } from "@/lib/lease/template";
 
 type Data = {
@@ -76,15 +76,9 @@ export default function BailPage() {
   const tenantSigned = data.signatures.some((s) => s.role === "TENANT");
 
   return (
-    <>
-      <AppHeader links={data.role === "OWNER" ? [{ href: "/admin", label: "Tableau de bord" }] : []} />
-      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 pt-8 pb-24">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="eyebrow">{data.role === "OWNER" ? "Espace bailleur" : "Espace locataire"}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Contrat de location</h1>
-            <p className="mt-1 text-sm muted">Logement meublé · {data.names.owner} → {data.names.tenant}</p>
-          </div>
+    <AppShell title="Contrat de location" active="bail" role={data.role}>
+        <div className="-mt-1 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm muted">Bail meublé · {data.names.owner} et {data.names.tenant}</p>
           {data.locked ? <span className="badge badge-ok">Signé par les deux parties</span> : <span className="badge badge-wait">En attente de signature</span>}
         </div>
 
@@ -196,14 +190,13 @@ export default function BailPage() {
             {msg && <p className="notice notice-info">{msg}</p>}
           </section>
         )}
-      </main>
-    </>
+    </AppShell>
   );
 }
 
 function Step({ n, label, done }: { n: number; label: string; done: boolean }) {
   return (
-    <li className="flex items-center gap-2 rounded-[10px] border bg-white px-2.5 py-2" style={{ borderColor: "var(--line)" }}>
+    <li className="flex items-center gap-2 rounded-md border bg-white px-2.5 py-2" style={{ borderColor: "var(--line)" }}>
       <span className={`step-num h-6! w-6! text-xs! ${done ? "done" : ""}`}>{done ? "✓" : n}</span>
       <span className="truncate font-medium">{label}</span>
     </li>
@@ -231,7 +224,7 @@ function SaveState({ state }: { state?: "saving" | "saved" | "error" }) {
 
 function SignerChip({ label, ok }: { label: string; ok: boolean }) {
   return (
-    <div className="flex items-center justify-between rounded-[10px] border px-3 py-2" style={{ borderColor: "var(--line)" }}>
+    <div className="flex items-center justify-between rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}>
       <span className="font-medium">{label}</span>
       {ok ? <span className="badge badge-ok">Signé</span> : <span className="badge badge-neutral">En attente</span>}
     </div>

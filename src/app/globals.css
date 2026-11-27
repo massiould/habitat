@@ -1,103 +1,121 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f4f5f7;
+  --bg: #f4f6f8;
   --surface: #ffffff;
-  --fg: #111827;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --line-strong: #d1d5db;
-  --accent: #1e3a5f;
-  --accent-hover: #16304f;
-  --accent-soft: #eef2f8;
-  --ok: #15803d;
-  --ok-soft: #ecfdf3;
-  --warn: #b45309;
-  --warn-soft: #fff7ed;
-  --danger: #b91c1c;
-  --radius: 14px;
-  --shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
+  --fg: #1f2933;
+  --muted: #6b7785;
+  --line: #e1e5ea;
+  --line-strong: #cfd5dc;
+  --navy: #1b2a4e;
+  --accent: #17a398;
+  --accent-hover: #128a80;
+  --accent-soft: #e6f6f4;
+  --ok: #2e9e5b;
+  --ok-soft: #eaf7ef;
+  --warn: #e07b12;
+  --warn-soft: #fff4e6;
+  --info: #2f80ed;
+  --info-soft: #edf4fe;
+  --danger: #d64545;
+  --danger-soft: #fdeeee;
 }
 
 body {
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans), Roboto, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 @layer components {
   /* champs */
   .field { @apply flex flex-col gap-1.5 text-sm; }
-  .field > span { @apply font-medium; color: #374151; }
+  .field > span { @apply font-medium; color: #3d4852; }
   .field input, .field select, .field textarea {
-    @apply rounded-[10px] border px-3 py-2.5 text-base outline-none transition;
+    @apply rounded-md border px-3 py-2.5 text-base outline-none transition;
     background: var(--surface);
     border-color: var(--line-strong);
   }
   .field input:focus, .field select:focus, .field textarea:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgb(30 58 95 / 0.12);
+    box-shadow: 0 0 0 3px rgb(23 163 152 / 0.15);
   }
-  .field input:disabled, .field select:disabled, .field textarea:disabled { background: #f9fafb; color: var(--muted); }
+  .field input:disabled, .field select:disabled, .field textarea:disabled { background: #f7f8fa; color: var(--muted); }
 
   /* boutons */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-3 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50;
     background: var(--accent);
-    box-shadow: var(--shadow);
   }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-[10px] border px-4 py-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-md border px-4 py-2.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
     background: var(--surface);
     border-color: var(--line-strong);
     color: var(--fg);
   }
-  .btn:hover:not(:disabled) { background: #f9fafb; }
-  .link { @apply font-medium underline-offset-4 hover:underline; color: var(--accent); }
+  .btn:hover:not(:disabled) { background: #f7f8fa; }
+  .link { @apply font-medium hover:underline; color: var(--accent); }
 
   /* surfaces */
   .card {
-    @apply rounded-[14px] border p-5;
+    @apply rounded-lg border p-5;
     background: var(--surface);
     border-color: var(--line);
-    box-shadow: var(--shadow);
   }
-  .card-title { @apply text-base font-semibold tracking-tight; }
-  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.08em]; color: var(--muted); }
+  .card-title { @apply text-base font-medium; }
+  .eyebrow { @apply text-xs font-medium uppercase tracking-wide; color: var(--muted); }
   .muted { color: var(--muted); }
 
-  /* pastilles d'état */
-  .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap; }
-  .badge::before { content: ""; @apply h-1.5 w-1.5 rounded-full; background: currentColor; }
+  /* menu */
+  .nav-item {
+    @apply flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition;
+    color: #4a5563;
+  }
+  .nav-item:hover { background: #f4f6f8; }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+  .tab-item {
+    @apply flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 py-3 text-sm whitespace-nowrap;
+    color: #4a5563;
+  }
+  .tab-item.active { border-color: var(--accent); color: var(--accent); font-weight: 500; }
+
+  /* tuiles de chiffres */
+  .tile { @apply min-w-0 rounded-lg border-2 bg-white px-3 py-2.5 sm:px-4 sm:py-3; }
+  .tile-dot { @apply inline-block h-2.5 w-2.5 rounded-full border-2; border-color: currentColor; }
+  .tile-neutral { border-color: var(--line); }
+  .tile-neutral .tile-dot { color: var(--navy); }
+  .tile-ok { border-color: #cdebd8; }
+  .tile-ok .tile-dot { color: var(--ok); }
+  .tile-warn { border-color: #fbd9b4; }
+  .tile-warn .tile-dot { color: var(--warn); }
+  .tile-info { border-color: #cfe0fb; }
+  .tile-info .tile-dot { color: var(--info); }
+
+  /* pastilles */
+  .badge { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap; }
   .badge-ok { background: var(--ok-soft); color: var(--ok); }
   .badge-wait { background: var(--warn-soft); color: var(--warn); }
-  .badge-neutral { background: #f3f4f6; color: #4b5563; }
+  .badge-neutral { background: #eef1f4; color: #4a5563; }
 
   /* encadrés */
-  .notice { @apply rounded-[10px] border px-4 py-3 text-sm; }
-  .notice-warn { background: var(--warn-soft); border-color: #fed7aa; color: #7c2d12; }
-  .notice-ok { background: var(--ok-soft); border-color: #bbf7d0; color: #14532d; }
-  .notice-info { background: var(--accent-soft); border-color: #d6e0ee; color: var(--accent); }
+  .notice { @apply rounded-md border-l-4 px-4 py-3 text-sm; }
+  .notice-warn { background: var(--warn-soft); border-color: var(--warn); color: #7a3e06; }
+  .notice-ok { background: var(--ok-soft); border-color: var(--ok); color: #1d5e37; }
+  .notice-info { background: var(--info-soft); border-color: var(--info); color: #1d4f91; }
 
   /* numéro d'étape */
   .step-num {
-    @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white;
-    background: var(--accent);
+    @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-medium text-white;
+    background: var(--navy);
   }
   .step-num.done { background: var(--ok); }
 
   /* document (aperçu du bail) */
   .paper {
-    @apply rounded-[6px] border px-5 py-8 sm:px-10 sm:py-12;
+    @apply rounded-md border px-5 py-8 sm:px-10 sm:py-10;
     background: #fff;
     border-color: var(--line);
-    box-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 24px rgb(16 24 40 / 0.06);
-    font-family: var(--font-serif), Georgia, "Times New Roman", serif;
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { BrandMark } from "@/components/AppHeader";
+import { Logo } from "@/components/AppShell";
 
 export default function LoginPage() {
   const [error, setError] = useState("");
@@ -23,17 +23,14 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <div className="flex w-full max-w-sm flex-col gap-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <BrandMark size={48} />
+    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10" style={{ background: "var(--navy)" }}>
+      <div className="flex w-full max-w-sm flex-col items-center gap-6">
+        <Logo />
+        <form onSubmit={submit} className="flex w-full flex-col gap-4 rounded-lg bg-white p-6 shadow-xl">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Espace location</h1>
-            <p className="mt-1 text-sm muted">Contrat de bail et état des lieux, signés en ligne.</p>
+            <h1 className="text-xl font-medium">Connexion</h1>
+            <p className="mt-0.5 text-sm muted">Espace privé du bailleur et du locataire</p>
           </div>
-        </div>
-
-        <form onSubmit={submit} className="card flex flex-col gap-4">
           <label className="field">
             <span>Identifiant</span>
             <input name="username" autoCapitalize="none" autoComplete="username" required />
@@ -43,18 +40,11 @@ export default function LoginPage() {
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
           {error && <p className="notice notice-warn">{error}</p>}
-          <button className="btn-primary mt-1" disabled={busy}>
+          <button className="btn-primary mt-1 py-3" disabled={busy}>
             {busy ? "Connexion…" : "Se connecter"}
           </button>
         </form>
-
-        <p className="flex items-center justify-center gap-1.5 text-xs muted">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <rect x="4" y="11" width="16" height="10" rx="2" />
-            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
-          Espace privé, réservé au bailleur et au locataire
-        </p>
+        <p className="text-xs text-white/60">Contrat de location et état des lieux, signés en ligne</p>
       </div>
     </main>
   );
