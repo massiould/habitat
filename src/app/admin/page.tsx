@@ -95,6 +95,14 @@ export default function AdminPage() {
             <li>Vos champs : {lease.missing.OWNER.length ? `à compléter (${lease.missing.OWNER.join(", ")})` : "complets ✓"}</li>
             <li>Champs du locataire : {lease.missing.TENANT.length ? `à compléter (${lease.missing.TENANT.join(", ")})` : "complets ✓"}</li>
             <li>Signature bailleur : {signed("OWNER") ? "✓" : "—"} · Signature locataire : {signed("TENANT") ? "✓" : "—"}</li>
+            {signed("OWNER") && signed("TENANT") && (
+              <li>
+                L&apos;envoi a échoué.{" "}
+                <button className="underline" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); alert(r.ok ? "Bail envoyé" : "Échec : " + (await r.json()).error); load(); }}>
+                  Réessayer l&apos;envoi
+                </button>
+              </li>
+            )}
           </ul>
         )}
         <a className="btn-primary text-center" href="/bail">{lease.locked ? "Voir le bail" : "Remplir et signer le bail"}</a>
