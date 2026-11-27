@@ -333,8 +333,7 @@ export function leaseSections(c: LeaseConditions, f: Record<string, string>): Se
           items: [
             "la notice d'information relative aux droits et obligations des locataires et des bailleurs, dans sa version en vigueur fixée par l'arrêté du 29 mai 2015 modifié par l'arrêté du 16 février 2023 ;",
             "le dossier de diagnostic technique : diagnostic de performance énergétique et état des risques et pollutions ;",
-            "l'état des lieux d'entrée et l'inventaire détaillé du mobilier, établi et transmis séparément ;",
-            "un extrait du règlement de copropriété concernant la destination de l'immeuble, la jouissance des parties privatives et communes, et la quote-part du lot dans chaque catégorie de charges.",
+            "l'état des lieux d'entrée et l'inventaire détaillé du mobilier, établi et transmis séparément.",
           ],
         },
       ],

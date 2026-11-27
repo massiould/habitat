@@ -24,6 +24,12 @@ test("lease text has the Visale wording change and empty fields as dots", () => 
   expect(text).toContain("…");
 });
 
+test("annex list has no copropriété extract (not provided)", () => {
+  const text = JSON.stringify(leaseSections(example.conditions, {}));
+  expect(text).not.toContain("extrait du règlement de copropriété");
+  expect(text).toContain("transmis séparément.");
+});
+
 test("lease text interpolates values and checkbox choices", () => {
   const text = JSON.stringify(leaseSections(example.conditions, { iban: "FR76 TEST", heating: "collectif" }));
   expect(text).toContain("FR76 TEST");
