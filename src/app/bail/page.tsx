@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import LeasePreview from "@/components/LeasePreview";
 import SignaturePad from "@/components/SignaturePad";
 import LogoutButton from "@/components/LogoutButton";
@@ -39,7 +39,15 @@ export default function BailPage() {
     load();
   }, [load]);
 
+  // enregistre aussi pendant la frappe / le remplissage automatique du navigateur (qui ne déclenche pas onBlur)
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  function saveSoon(key: string, value: string) {
+    clearTimeout(timers.current[key]);
+    timers.current[key] = setTimeout(() => save(key, value), 800);
+  }
+
   async function save(key: string, value: string) {
+    clearTimeout(timers.current[key]);
     if (!data || (data.fields[key] ?? "") === value) return;
     setSaving((s) => ({ ...s, [key]: "saving" }));
     const r = await fetch("/api/lease/fields", { method: "PATCH", body: JSON.stringify({ key, value }) });
@@ -104,13 +112,14 @@ export default function BailPage() {
                   type={f.type}
                   defaultValue={data.fields[f.key] ?? ""}
                   placeholder={f.placeholder}
+                  onChange={(e) => saveSoon(f.key, e.target.value.trim())}
                   onBlur={(e) => save(f.key, e.target.value.trim())}
                 />
               )}
             </label>
           ))}
           <p className="text-sm" style={{ color: "var(--muted)" }}>
-            Chaque champ est enregistré dès que vous passez au suivant. Modifier un champ après une signature annule les signatures.
+            Chaque champ est enregistré automatiquement (vérifiez la mention « enregistré ✓ »). Modifier un champ après une signature annule les signatures.
           </p>
         </section>
       )}

@@ -78,3 +78,10 @@ test("GET tells the tenant when the signed inventory PDF can be downloaded", asy
   await db.inventory.updateMany({ data: { entreePdfKey: "inventories/x/edl-entree.pdf" } });
   expect((await (await getLeaseRoute()).json()).inventoryHasPdf).toBe(true);
 });
+
+test("owner can save the optional street and it appears in the lease", async () => {
+  await as("OWNER");
+  expect((await patch("ownerStreet", "1 impasse Test")).status).toBe(200);
+  const data = await (await getLeaseRoute()).json();
+  expect(JSON.stringify(data.sections)).toContain("1 impasse Test, ");
+});
