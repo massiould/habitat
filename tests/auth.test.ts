@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 
-const session: { userId?: string; role?: "OWNER" | "TENANT" } = {};
+const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?: "OWNER" | "TENANT" } }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 
 import { createTenantAccess, ensureOwner, hashPassword, requireRole, verifyCredentials } from "@/lib/auth";
