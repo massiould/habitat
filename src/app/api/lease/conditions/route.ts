@@ -1,0 +1,20 @@
+import { requireRole } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { HttpError, route } from "@/lib/http";
+import { getLease } from "@/lib/lease/store";
+import { invalidateSignatures } from "@/lib/signing";
+
+export const PATCH = route(async (req: Request) => {
+  await requireRole("OWNER");
+  const changes = (await req.json()) as Record<string, unknown>;
+  const lease = await getLease();
+  if (lease.lockedAt) throw new HttpError(409, "Le bail est signé et verrouillé");
+  const next = { ...lease.c } as Record<string, string>;
+  for (const [k, v] of Object.entries(changes)) {
+    if (!(k in next)) throw new HttpError(400, `Champ inconnu : ${k}`);
+    next[k] = String(v ?? "");
+  }
+  await db.lease.update({ where: { id: lease.id }, data: { conditions: next } });
+  await invalidateSignatures("LEASE", lease.id);
+  return Response.json({ ok: true });
+});
