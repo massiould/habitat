@@ -114,7 +114,10 @@ export default function BailPage() {
       )}
 
       <section className="card flex flex-col gap-3">
-        <h2 className="font-semibold">{data.locked ? "Le bail" : "2. Relisez le bail"}</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">{data.locked ? "Le bail" : "2. Relisez le bail"}</h2>
+          <a className="text-sm underline" href="/api/lease/pdf" target="_blank">Aperçu PDF</a>
+        </div>
         <LeasePreview sections={data.sections} />
       </section>
 

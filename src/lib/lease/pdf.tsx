@@ -1,0 +1,66 @@
+import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import type { Signature } from "@prisma/client";
+import { leaseSections, type LeaseConditions, type Section } from "./template";
+import { Footer, Header, Table, registerFonts, s } from "../pdf/styles";
+import { CertificateSection, SignatureBoxes } from "../pdf/certificate";
+
+const TITLE = "Contrat de location — Logement meublé";
+
+function Body({ sections }: { sections: Section[] }) {
+  return (
+    <>
+      {sections.map((sec, i) => (
+        <View key={i}>
+          <Text style={i === 0 ? s.title : s.h2} minPresenceAhead={40}>
+            {sec.title}
+          </Text>
+          {sec.blocks.map((b, j) => {
+            if (b.kind === "p") return <Text key={j} style={s.p}>{b.text}</Text>;
+            if (b.kind === "h") return <Text key={j} style={s.h3} minPresenceAhead={30}>{b.text}</Text>;
+            if (b.kind === "list")
+              return (
+                <View key={j} style={{ marginBottom: 4 }}>
+                  {b.items.map((it, k) => (
+                    <View key={k} style={s.li} wrap={false}>
+                      <Text style={s.bullet}>{b.ordered ? `${k + 1}.` : "•"}</Text>
+                      <Text style={{ flex: 1, textAlign: "justify" }}>{it}</Text>
+                    </View>
+                  ))}
+                </View>
+              );
+            const cols = b.rows[0]?.length ?? 2;
+            const widths = cols === 3 ? [24, 38, 38] : [32, 68];
+            return <Table key={j} head={b.head?.[0] === "" ? [...b.head] : b.head ? [...b.head] : undefined} rows={b.rows} widths={widths} />;
+          })}
+        </View>
+      ))}
+    </>
+  );
+}
+
+export async function renderLeasePdf(
+  lease: { conditions: LeaseConditions; fields: Record<string, string> },
+  signatures: Signature[],
+): Promise<Uint8Array> {
+  registerFonts();
+  const sections = leaseSections(lease.conditions, lease.fields);
+  const owner = signatures.find((x) => x.role === "OWNER");
+  const tenant = signatures.find((x) => x.role === "TENANT");
+  const doc = (
+    <Document title={TITLE} author={lease.conditions.ownerName} language="fr">
+      <Page size="A4" style={s.page}>
+        <Header left={TITLE} />
+        <Body sections={sections} />
+        <SignatureBoxes
+          boxes={[
+            { title: "Le bailleur", sig: owner, extra: lease.conditions.ownerName },
+            { title: "Le locataire", sig: tenant, extra: lease.conditions.tenantName },
+          ]}
+        />
+        {signatures.length > 0 && <CertificateSection signatures={signatures} />}
+        <Footer left={TITLE} />
+      </Page>
+    </Document>
+  );
+  return new Uint8Array(await renderToBuffer(doc));
+}

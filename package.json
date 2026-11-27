@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "seed": "tsx scripts/seed.ts",
+    "seed": "tsx scripts/seed.ts", "annexes": "tsx scripts/upload-annexes.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -36,6 +36,7 @@
     "@types/pdf-parse": "^1.1.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "fake-indexeddb": "^6.2.8",
