@@ -43,9 +43,16 @@ async function sendInventory(bytes: Uint8Array, deps: Deps) {
   const owner = (lease.ownerFields ?? {}) as Record<string, string>;
   const tenant = (lease.tenantFields ?? {}) as Record<string, string>;
   await emailPdf(deps, {
-    to: [owner.ownerEmail ?? "", tenant.tenantEmail ?? ""],
-    subject: "État des lieux d'entrée et inventaire signés",
-    intro: `Bonjour,\n\nL'état des lieux d'entrée et l'inventaire du mobilier du logement situé ${inv.c.edlAddress} ont été signés par les deux parties. Le document comprend les photographies datées de chaque pièce.\n\nRappel : le locataire peut demander à compléter l'état des lieux dans les 10 jours suivant l'entrée (et pendant le premier mois de chauffe pour les éléments de chauffage).`,
+    to: [
+      { email: owner.ownerEmail ?? "", name: inv.c.ownerName },
+      { email: tenant.tenantEmail ?? "", name: inv.c.tenantName },
+    ],
+    subject: "Votre état des lieux d'entrée signé",
+    lead: "L'état des lieux d'entrée et l'inventaire du mobilier ont été signés par les deux parties. Le document comprend les photographies datées de chaque pièce.",
+    address: inv.c.edlAddress,
+    paragraphs: [
+      "Rappel : le locataire peut demander à compléter l'état des lieux dans les 10 jours suivant l'entrée, et pendant le premier mois de chauffe pour les éléments de chauffage.",
+    ],
     filename: "État des lieux d'entrée.pdf",
     bytes,
   });

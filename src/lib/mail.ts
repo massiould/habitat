@@ -2,6 +2,7 @@ export type MailInput = {
   to: string[];
   subject: string;
   text: string;
+  html?: string;
   attachment?: { filename: string; bytes: Uint8Array };
 };
 
@@ -19,6 +20,7 @@ export async function sendMail(m: MailInput): Promise<void> {
     Subject: m.subject,
     TextPart: m.text,
   };
+  if (m.html) message.HTMLPart = m.html;
   if (m.attachment)
     message.Attachments = [{ ContentType: "application/pdf", Filename: m.attachment.filename, Base64Content: Buffer.from(m.attachment.bytes).toString("base64") }];
   const r = await fetch("https://api.mailjet.com/v3.1/send", {

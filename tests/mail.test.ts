@@ -26,3 +26,22 @@ test("sendMail throws when Mailjet refuses", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ErrorMessage: "sender not validated" }), { status: 401 })));
   await expect(sendMail({ to: ["a@x.fr"], subject: "S", text: "T" })).rejects.toThrow(/401/);
 });
+
+test("sendMail sends the HTML part when given", async () => {
+  process.env.MAILJET_API_KEY = "k";
+  process.env.MAILJET_SECRET_KEY = "s";
+  process.env.MAILJET_FROM = "from@x.fr";
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ Messages: [{ Status: "success" }] }), { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+  await sendMail({ to: ["a@x.fr"], subject: "S", text: "T", html: "<p>H</p>" });
+  const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(JSON.parse(String(init.body)).Messages[0].HTMLPart).toBe("<p>H</p>");
+});
+
+test("renderEmail escapes values and includes the button link", async () => {
+  const { renderEmail } = await import("@/lib/email-template");
+  const { html, text } = renderEmail({ greetingName: "A <b>", title: "T", lead: "L", address: "1 rue X", buttonLabel: "Go", buttonUrl: "https://x/login", paragraphs: ["P"] });
+  expect(html).toContain("Bonjour A &lt;b&gt;,");
+  expect(html).toContain('href="https://x/login"');
+  expect(text).toContain("Go : https://x/login");
+});

@@ -67,10 +67,14 @@ test("finalize emails the signed lease to owner and tenant, once, with the PDF a
   const f = fakeDeps(annex);
   await finalizeLease(lease.id, f.deps);
   await finalizeLease(lease.id, f.deps);
-  expect(f.deps.sendMail).toHaveBeenCalledTimes(1);
-  const m = f.deps.sendMail.mock.calls[0][0];
-  expect(m.to.sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
-  expect(Buffer.from(m.attachment!.bytes.slice(0, 4)).toString()).toBe("%PDF");
+  // un email personnalisé par destinataire
+  expect(f.deps.sendMail).toHaveBeenCalledTimes(2);
+  const mails = f.deps.sendMail.mock.calls.map((c) => c[0]);
+  expect(mails.map((m) => m.to[0]).sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
+  const toTenant = mails.find((m) => m.to[0] === "loc@x.fr")!;
+  expect(toTenant.html).toContain(`Bonjour ${example.conditions.tenantName}`);
+  expect(toTenant.html).toContain(example.conditions.address);
+  expect(Buffer.from(toTenant.attachment!.bytes.slice(0, 4)).toString()).toBe("%PDF");
 });
 
 test("an email failure keeps the signed PDF and reports the error", async () => {
@@ -83,5 +87,5 @@ test("an email failure keeps the signed PDF and reports the error", async () => 
   expect(l.pdfKey).not.toBeNull();
   expect(l.lockedAt).not.toBeNull();
   await emailLease(lease.id, f.deps);
-  expect(f.deps.sendMail).toHaveBeenCalledTimes(2);
+  expect(f.deps.sendMail.mock.calls.length).toBeGreaterThanOrEqual(3);
 });

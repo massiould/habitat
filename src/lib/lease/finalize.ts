@@ -44,9 +44,14 @@ async function produce(leaseId: string, deps: Deps): Promise<Uint8Array> {
 async function sendLease(bytes: Uint8Array, deps: Deps) {
   const lease = await getLease();
   await emailPdf(deps, {
-    to: [lease.fields.ownerEmail ?? "", lease.fields.tenantEmail ?? ""],
-    subject: "Contrat de location signé",
-    intro: `Bonjour,\n\nLe contrat de location du logement situé ${lease.c.address} a été signé par les deux parties. Vous trouverez ci-joint le bail signé avec ses annexes (notice d'information, diagnostic de performance énergétique, état des risques).`,
+    to: [
+      { email: lease.fields.ownerEmail ?? "", name: lease.c.ownerName },
+      { email: lease.fields.tenantEmail ?? "", name: lease.c.tenantName },
+    ],
+    subject: "Votre contrat de location signé",
+    lead: "Le contrat de location a été signé par les deux parties. Vous le trouverez en pièce jointe, avec ses annexes.",
+    address: lease.c.address,
+    paragraphs: ["Annexes jointes : notice d'information, diagnostic de performance énergétique et état des risques. Conservez ce document : il fait foi entre les parties."],
     filename: "Contrat de location.pdf",
     bytes,
   });

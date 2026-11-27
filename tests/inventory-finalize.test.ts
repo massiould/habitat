@@ -96,8 +96,7 @@ test("finalizeInventory stores the PDF once and emails both parties", async () =
   await finalizeInventory(invId, deps);
   await finalizeInventory(invId, deps);
   expect(puts).toEqual([`inventories/${invId}/edl-entree.pdf`]);
-  expect(mails).toHaveLength(1);
-  expect(mails[0].to.sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
+  expect(mails.map((m) => m.to[0]).sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
   const inv = await db.inventory.findUniqueOrThrow({ where: { id: invId } });
   expect(inv.entreePdfKey).toBe(`inventories/${invId}/edl-entree.pdf`);
 });
