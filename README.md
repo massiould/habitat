@@ -1,7 +1,7 @@
 # habitat
 
 Site privé pour un bail meublé : le locataire remplit et signe le bail en ligne, le bailleur réalise l'état des lieux
-d'entrée sur téléphone (photos par pièce), et les deux PDF signés sont téléchargeables sur le site par les deux parties (aucun envoi d'email).
+d'entrée sur téléphone (photos par pièce), et les deux PDF signés sont téléchargeables sur le site et envoyés par email (Mailjet) aux deux parties.
 
 Conception : `docs/superpowers/specs/2026-11-27-habitat-design.md` · Plan : `docs/superpowers/plans/2026-11-27-habitat-lot1.md`
 
@@ -19,16 +19,17 @@ Voir `.env.example`. `SESSION_SECRET` : au moins 32 caractères aléatoires (`op
    ```json
    [{ "AllowedOrigins": ["https://<domaine-railway>", "http://localhost:3000"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
    ```
-2. **Railway** : nouveau projet depuis le dépôt GitHub, ajouter PostgreSQL, renseigner les variables.
+2. **Mailjet** : clés API dans `MAILJET_API_KEY` / `MAILJET_SECRET_KEY`, adresse d'expédition validée dans `MAILJET_FROM`.
+3. **Railway** : nouveau projet depuis le dépôt GitHub, ajouter PostgreSQL, renseigner les variables.
    Les migrations s'appliquent au démarrage.
-3. Données initiales, depuis la machine locale. `DATABASE_URL` de Railway pointe vers un hôte interne injoignable
+4. Données initiales, depuis la machine locale. `DATABASE_URL` de Railway pointe vers un hôte interne injoignable
    de l'extérieur : utiliser l'URL publique de la base (`DATABASE_PUBLIC_URL`, onglet Variables du service PostgreSQL) :
    ```bash
    export DATABASE_URL="<DATABASE_PUBLIC_URL>"   # + variables R2_* pour les annexes
    npm run seed -- private/seed.json
    npm run annexes -- notice-information.pdf "DDT 372213.pdf" ERRIAL_….pdf
    ```
-4. Après une répétition : `npx tsx scripts/reset-rehearsal.ts --yes`, **et** effacer les données du site sur le
+5. Après une répétition : `npx tsx scripts/reset-rehearsal.ts --yes`, **et** effacer les données du site sur le
    téléphone (réglages du navigateur), sinon un brouillon ou une photo en attente repartirait dans le vrai état des lieux.
 
 ## Développement

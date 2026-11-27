@@ -6,7 +6,7 @@ import { seed } from "../scripts/seed";
 
 const { session, finalize } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
-  finalize: vi.fn(async (_id: string) => {}),
+  finalize: vi.fn(async (_id: string): Promise<{ emailError?: string } | undefined> => undefined),
 }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: finalize }));
@@ -87,4 +87,14 @@ test("a failing PDF step after the last signature still returns 200 with a warni
   const r = await signLease(req({ signerName: "H", mention: "Lu et approuvé", imagePng: "data:image/png;base64,AA" }));
   expect(r.status).toBe(200);
   expect((await r.json()).pdfError).toMatch(/tableau de bord/i);
+});
+
+test("an email failure after the last signature is reported but the signature stands", async () => {
+  const lease = await setup();
+  await db.lease.update({ where: { id: lease.id }, data: { ownerFields, tenantFields } });
+  finalize.mockResolvedValueOnce({ emailError: "Mailjet 401" });
+  await db.signature.create({ data: { docType: "LEASE", docId: lease.id, role: "TENANT", signerName: "M", mention: "Lu et approuvé", imagePng: "p", ip: "i", userAgent: "u", contentHash: "h" } });
+  const r = await signLease(req({ signerName: "H", mention: "Lu et approuvé", imagePng: "data:image/png;base64,AA" }));
+  expect(r.status).toBe(200);
+  expect((await r.json()).emailError).toMatch(/email/i);
 });

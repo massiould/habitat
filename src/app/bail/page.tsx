@@ -62,7 +62,7 @@ export default function BailPage() {
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
-    setMsg(d.pdfError ?? "Signature enregistrée.");
+    setMsg(d.pdfError ?? d.emailError ?? "Signature enregistrée.");
     await load();
   }
 
@@ -94,7 +94,7 @@ export default function BailPage() {
           <section className="card flex flex-col gap-4">
             <div className="notice notice-ok">
               <p className="font-semibold">Le bail est signé par les deux parties.</p>
-              <p className="mt-0.5">Téléchargez-le et conservez-en une copie : il contient ses annexes.</p>
+              <p className="mt-0.5">Il a été envoyé par email aux deux parties. Vous pouvez aussi le télécharger ici : il contient ses annexes.</p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               {data.hasPdf && <a className="btn-primary flex-1" href="/api/lease/download">Télécharger le bail signé (PDF)</a>}

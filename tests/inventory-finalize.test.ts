@@ -81,18 +81,23 @@ test("PDF shows representative, photos and certificate", async () => {
   expect(bytes.byteLength).toBeLessThan(2_000_000);
 });
 
-test("finalizeInventory stores the PDF once and sends no email", async () => {
+test("finalizeInventory stores the PDF once and emails both parties", async () => {
   const { finalizeInventory } = await vi.importActual<typeof import("@/lib/inventory/finalize")>("@/lib/inventory/finalize");
   for (const role of ["OWNER", "TENANT"] as const)
     await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role, signerName: role, mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
+  await db.lease.updateMany({ data: { tenantFields: { tenantEmail: "loc@x.fr" }, ownerFields: { ownerEmail: "proprio@x.fr" } } });
   const puts: string[] = [];
+  const mails: { to: string[] }[] = [];
   const deps = {
     putObject: async (k: string) => void puts.push(k),
     getObject: async () => Buffer.alloc(0),
+    sendMail: async (m: { to: string[] }) => void mails.push(m),
   };
   await finalizeInventory(invId, deps);
   await finalizeInventory(invId, deps);
   expect(puts).toEqual([`inventories/${invId}/edl-entree.pdf`]);
+  expect(mails).toHaveLength(1);
+  expect(mails[0].to.sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
   const inv = await db.inventory.findUniqueOrThrow({ where: { id: invId } });
   expect(inv.entreePdfKey).toBe(`inventories/${invId}/edl-entree.pdf`);
 });

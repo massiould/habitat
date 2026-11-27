@@ -108,7 +108,7 @@ export default function AdminPage() {
         {!lease.locked && signed("OWNER") && signed("TENANT") && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
-            <button className="link" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); alert(r.ok ? "PDF du bail créé" : "Échec : " + (await r.json()).error); load(); }}>
+            <button className="link" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
               Réessayer
             </button>
           </div>
@@ -116,6 +116,7 @@ export default function AdminPage() {
         <div className="flex flex-wrap gap-2">
           <a className="btn-primary" href="/bail">{lease.locked ? "Voir le bail" : "Remplir et signer le bail"}</a>
           {lease.hasPdf && <a className="btn" href="/api/lease/download">Télécharger le PDF</a>}
+          {lease.hasPdf && <ResendButton url="/api/lease/email" />}
         </div>
       </section>
 
@@ -133,7 +134,7 @@ export default function AdminPage() {
         {inv && !inv.locked && inv.signatures.length === 2 && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
-            <button className="link" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); alert(r.ok ? "PDF de l'état des lieux créé" : "Échec : " + (await r.json()).error); load(); }}>
+            <button className="link" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
               Réessayer
             </button>
           </div>
@@ -141,6 +142,7 @@ export default function AdminPage() {
         <div className="flex flex-wrap gap-2">
           <a className="btn-primary" href="/edl">{inv?.locked ? "Voir l'état des lieux" : "Faire l'état des lieux"}</a>
           {inv?.hasPdf && <a className="btn" href="/api/inventory/download">Télécharger le PDF</a>}
+          {inv?.hasPdf && <ResendButton url="/api/inventory/email" />}
         </div>
       </section>
 
@@ -192,4 +194,23 @@ export default function AdminPage() {
 
 function Loading() {
   return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
+}
+
+function ResendButton({ url }: { url: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  return (
+    <button
+      className="btn"
+      disabled={state === "busy"}
+      onClick={async () => {
+        setState("busy");
+        const r = await fetch(url, { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        setState(r.ok ? "done" : "idle");
+        if (!r.ok) alert(d.error ?? "Échec de l'envoi");
+      }}
+    >
+      {state === "busy" ? "Envoi…" : state === "done" ? "Email envoyé ✓" : "Renvoyer par email"}
+    </button>
+  );
 }

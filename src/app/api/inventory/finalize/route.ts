@@ -8,6 +8,6 @@ export const POST = route(async () => {
   await requireRole("OWNER");
   const inv = await getInventory();
   if (!(await bothSigned("INVENTORY", inv.id, "ENTREE"))) throw new HttpError(409, "Les deux signatures sont nécessaires");
-  await finalizeInventory(inv.id);
-  return Response.json({ ok: true });
+  const res = await finalizeInventory(inv.id);
+  return Response.json({ ok: true, emailError: res?.emailError });
 });

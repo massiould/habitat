@@ -25,7 +25,7 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(d.error ?? "Erreur");
-    if (d.pdfError) alert(d.pdfError);
+    if (d.pdfError || d.emailError) alert(d.pdfError ?? d.emailError);
     onDone();
   }
 
@@ -76,7 +76,7 @@ export default function SignStep({
     return (
       <div className="card flex flex-col gap-2">
         <p className="font-medium">Signé par les deux parties ✓</p>
-        <p className="text-sm">Le locataire peut aussi le télécharger depuis son espace, page du bail.</p>
+        <p className="text-sm">Le PDF a été envoyé par email aux deux parties. Le locataire peut aussi le télécharger depuis son espace.</p>
         {data.hasPdf && <a className="btn-primary text-center" href="/api/inventory/download">Télécharger le PDF</a>}
       </div>
     );
