@@ -7,10 +7,11 @@ import type { InvData } from "@/app/edl/page";
 
 const bare = (n: string) => n.replace(/^(Madame|Monsieur)\s+/, "");
 
-function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; defaultName: string; onDone: () => void }) {
+function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" | "TENANT"; defaultName: string; needInitials: boolean; onDone: () => void }) {
   const [name, setName] = useState(defaultName);
   const [mention, setMention] = useState("");
   const [png, setPng] = useState<string | null>(null);
+  const [initialsPng, setInitialsPng] = useState<string | null>(null);
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -20,7 +21,7 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
     setErr("");
     const r = await fetch("/api/inventory/sign", {
       method: "POST",
-      body: JSON.stringify({ role, signerName: name, mention, imagePng: png, tenantPassword: role === "TENANT" ? pw : undefined }),
+      body: JSON.stringify({ role, signerName: name, mention, imagePng: png, initialsPng: needInitials ? initialsPng : undefined, tenantPassword: role === "TENANT" ? pw : undefined }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -47,8 +48,14 @@ function SignForm({ role, defaultName, onDone }: { role: "OWNER" | "TENANT"; def
         <input value={mention} onChange={(e) => setMention(e.target.value)} placeholder="Certifié exact" />
       </label>
       <SignaturePad onChange={setPng} />
+      {needInitials && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">Initiales <span className="font-normal muted">(en bas de chaque page)</span></p>
+          <SignaturePad size="initials" hint="Initiales" onChange={setInitialsPng} />
+        </div>
+      )}
       {err && <p className="text-sm text-red-700">{err}</p>}
-      <button className="btn-primary" disabled={busy || !png || !mention || !name || (role === "TENANT" && !pw)} onClick={submit}>
+      <button className="btn-primary" disabled={busy || !png || !mention || !name || (role === "TENANT" && !pw) || (needInitials && !initialsPng)} onClick={submit}>
         {busy ? (role === "TENANT" ? "Signature et création du PDF…" : "Envoi…") : "Signer"}
       </button>
     </div>
@@ -110,14 +117,14 @@ export default function SignStep({
       </div>
 
       {blocked || missingBasics ? null : !ownerSig ? (
-        <SignForm role="OWNER" defaultName={values["parties.ownerRep"] || bare(data.parties.owner)} onDone={done} />
+        <SignForm role="OWNER" defaultName={values["parties.ownerRep"] || bare(data.parties.owner)} needInitials={!data.initials?.OWNER} onDone={done} />
       ) : !tenantSig ? (
         <>
           <p className="rounded-lg bg-blue-50 p-3 text-sm">
             Bailleur : signé par {ownerSig.signerName} ✓<br />
             <b>Passez maintenant le téléphone au locataire.</b>
           </p>
-          <SignForm role="TENANT" defaultName={bare(data.parties.tenant)} onDone={done} />
+          <SignForm role="TENANT" defaultName={bare(data.parties.tenant)} needInitials={!data.initials?.TENANT} onDone={done} />
         </>
       ) : null}
     </div>

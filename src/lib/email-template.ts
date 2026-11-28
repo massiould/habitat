@@ -5,6 +5,8 @@ export type EmailContent = {
   title: string;
   lead: string;
   address?: string;
+  /** code mis en évidence (ex. code de vérification) */
+  code?: string;
   buttonLabel?: string;
   buttonUrl?: string;
   paragraphs: string[];
@@ -42,6 +44,11 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
             : ""
         }
         ${
+          c.code
+            ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px;"><tr><td align="center" style="background:#f1f3f1;border-radius:6px;padding:20px;font-family:'Roboto Mono',Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:${NAVY};">${esc(c.code)}</td></tr></table>`
+            : ""
+        }
+        ${
           c.buttonUrl && c.buttonLabel
             ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="background:${TEAL};border-radius:5px;"><a href="${esc(c.buttonUrl)}" style="display:inline-block;padding:14px 24px;${FONT}font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">${esc(c.buttonLabel)}</a></td></tr></table>`
             : ""
@@ -63,6 +70,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
     "",
     c.lead,
     ...(c.address ? ["", c.address] : []),
+    ...(c.code ? ["", `Code : ${c.code}`] : []),
     ...(c.buttonUrl ? ["", `${c.buttonLabel ?? "Accéder"} : ${c.buttonUrl}`] : []),
     ...c.paragraphs.flatMap((x) => ["", x]),
     "",

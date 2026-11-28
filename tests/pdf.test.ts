@@ -37,3 +37,51 @@ test("lease PDF contains the Visale wording, checkbox and certificate", async ()
   expect(text).toContain("FR76 0000");
   expect(text).toContain("Locataire Test");
 });
+
+test("stampInitials puts the initials on every page, annexes included", async () => {
+  const { stampInitials } = await import("@/lib/pdf/merge");
+  const { PDFDocument, PDFName, PDFDict } = await import("pdf-lib");
+  const d = await PDFDocument.create();
+  d.addPage(); d.addPage(); d.addPage();
+  const PNG1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const out = await PDFDocument.load(await stampInitials(await d.save(), [PNG1, PNG1]));
+  for (const page of out.getPages()) {
+    const xobj = page.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
+    expect(xobj?.keys().length).toBe(2);
+  }
+});
+
+test("on annex pages the content is shrunk to make room, and the initials are drawn outside that transform", async () => {
+  const { stampInitials } = await import("@/lib/pdf/merge");
+  const { PDFDocument, StandardFonts } = await import("pdf-lib");
+  const { inflateSync } = await import("node:zlib");
+  const d = await PDFDocument.create();
+  const f = await d.embedFont(StandardFonts.Helvetica);
+  d.addPage([595, 842]).drawText("PIEDANNEXE", { x: 250, y: 20, size: 9, font: f });
+  const PNG1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const out = await PDFDocument.load(await stampInitials(await d.save(), [PNG1], { makeRoomFromPage: 0 }));
+  // flux de contenu de la page, dans l'ordre, décompressés
+  const contents = out.getPage(0).node.Contents() as unknown as { asArray: () => unknown[] };
+  const ops = contents
+    .asArray()
+    .map((r) => out.context.lookup(r as never) as unknown as { contents: Uint8Array })
+    .map((st) => inflateSync(Buffer.from(st.contents)).toString("latin1"))
+    .join("\n")
+    .split("\n");
+  const PARAPHES = "<5061726170686573>"; // « Paraphes » encodé par pdf-lib
+  let depth = 0;
+  let shrinkSeen = false;
+  let stampDepth = -1;
+  for (const op of ops) {
+    if (op.trim() === "q") depth++;
+    if (op.trim() === "Q") depth--;
+    if (/^0\.94 0 0 0\.94 0 0 cm$/.test(op.trim())) shrinkSeen = true;
+    if (op.includes(PARAPHES) && stampDepth < 0) stampDepth = depth;
+  }
+  expect(shrinkSeen).toBe(true); // le contenu de l'annexe est réduit
+  expect(stampDepth).toBeGreaterThanOrEqual(0); // le tampon est présent
+  // le tampon est dessiné après le « Q » qui referme la réduction : même profondeur qu'au départ (pdf-lib ajoute son propre q/Q autour des textes)
+  const at = ops.findIndex((o: string) => o.includes(PARAPHES));
+  expect(ops.slice(at - 40, at).some((o: string) => /0\.94 0 0 0\.94/.test(o))).toBe(false);
+  expect(stampDepth).toBeLessThanOrEqual(2);
+});

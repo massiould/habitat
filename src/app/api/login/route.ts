@@ -1,4 +1,4 @@
-import { ensureOwner, verifyCredentials } from "@/lib/auth";
+import { ensureOwner, needsOnboarding, verifyCredentials } from "@/lib/auth";
 import { getSession } from "@/lib/session";
 import { HttpError, route } from "@/lib/http";
 
@@ -11,5 +11,5 @@ export const POST = route(async (req: Request) => {
   s.userId = user.id;
   s.role = user.role;
   await s.save();
-  return Response.json({ redirect: user.role === "OWNER" ? "/admin" : "/bail" });
+  return Response.json({ redirect: user.role === "OWNER" ? "/admin" : needsOnboarding(user) ? "/bienvenue" : "/bail" });
 });

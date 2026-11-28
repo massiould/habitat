@@ -26,7 +26,7 @@ beforeEach(async () => {
 });
 
 test("tenant cannot presign", async () => {
-  const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT" } });
+  const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
   session.userId = t.id;
   session.role = "TENANT";
   expect((await post(presign, { inventoryId: invId, sectionKey: "wc", phase: "ENTREE" })).status).toBe(403);

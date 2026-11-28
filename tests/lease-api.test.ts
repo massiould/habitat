@@ -17,7 +17,7 @@ async function as(role: "OWNER" | "TENANT") {
   if (role === "OWNER") await ensureOwner();
   const u =
     (await db.user.findFirst({ where: { role } })) ??
-    (await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT" } }));
+    (await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } }));
   session.userId = u.id;
   session.role = role;
 }
@@ -31,10 +31,12 @@ beforeEach(async () => {
 
 test("tenant edits own field only", async () => {
   await as("TENANT");
-  expect((await patch("tenantEmail", "t@x.fr")).status).toBe(200);
+  expect((await patch("tenantPhone", "0600")).status).toBe(200);
   expect((await patch("iban", "FR76")).status).toBe(403);
+  // l'email du locataire ne se change que par la vérification par code
+  expect((await patch("tenantEmail", "autre@x.fr")).status).toBe(400);
   const l = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
-  expect(l.tenantFields).toEqual({ tenantEmail: "t@x.fr" });
+  expect(l.tenantFields).toEqual({ tenantPhone: "0600" });
   expect(l.ownerFields).toEqual({});
 });
 

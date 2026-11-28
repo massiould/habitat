@@ -10,6 +10,7 @@ export type InvData = {
   id: string;
   locked: boolean;
   hasPdf: boolean;
+  initials?: { OWNER: boolean; TENANT: boolean };
   structure: InventoryStructure;
   roomTitles: Record<string, string>;
   values: Record<string, string>;

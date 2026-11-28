@@ -2,7 +2,15 @@
 import { useEffect, useRef } from "react";
 import SignaturePadLib from "signature_pad";
 
-export default function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) {
+export default function SignaturePad({
+  onChange,
+  size = "signature",
+  hint,
+}: {
+  onChange: (png: string | null) => void;
+  size?: "signature" | "initials";
+  hint?: string;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const pad = useRef<SignaturePadLib | null>(null);
 
@@ -10,7 +18,12 @@ export default function SignaturePad({ onChange }: { onChange: (png: string | nu
     const c = canvas.current!;
     const p = new SignaturePadLib(c, { penColor: "#111", minWidth: 1, maxWidth: 2.5 });
     pad.current = p;
+    let lastWidth = 0;
     const resize = () => {
+      // Sur mobile, la barre d'adresse qui se masque au défilement déclenche « resize » :
+      // on ne réinitialise le cadre (ce qui l'efface) que si sa largeur change vraiment.
+      if (c.offsetWidth === lastWidth) return;
+      lastWidth = c.offsetWidth;
       const ratio = Math.max(window.devicePixelRatio || 1, 1);
       c.width = c.offsetWidth * ratio;
       c.height = c.offsetHeight * ratio;
@@ -32,11 +45,11 @@ export default function SignaturePad({ onChange }: { onChange: (png: string | nu
     <div className="flex flex-col gap-2">
       <canvas
         ref={canvas}
-        className="h-48 w-full touch-none rounded-lg border-2 border-dashed bg-white"
-        style={{ borderColor: "var(--line)" }}
+        className={`touch-none rounded-lg border-2 border-dashed bg-white ${size === "initials" ? "h-24 w-48" : "h-48 w-full"}`}
+        style={{ borderColor: "var(--line-strong)" }}
       />
-      <div className="flex items-center justify-between text-sm" style={{ color: "var(--muted)" }}>
-        <span>Signez avec le doigt dans le cadre</span>
+      <div className={`flex items-center justify-between gap-3 text-sm ${size === "initials" ? "w-48" : ""}`} style={{ color: "var(--muted)" }}>
+        <span>{hint ?? "Signez avec le doigt dans le cadre"}</span>
         <button
           type="button"
           className="underline"

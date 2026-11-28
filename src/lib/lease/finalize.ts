@@ -1,6 +1,8 @@
+import { PDFDocument } from "pdf-lib";
 import { db } from "../db";
 import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../deliver";
-import { appendPdfs } from "../pdf/merge";
+import { appendPdfs, stampInitials } from "../pdf/merge";
+import { partiesInitials } from "../auth";
 import { signaturesOf } from "../signing";
 import { getLease } from "./store";
 import { renderLeasePdf } from "./pdf";
@@ -34,7 +36,10 @@ async function produce(leaseId: string, deps: Deps): Promise<Uint8Array> {
   const base = await renderLeasePdf({ conditions: lease.c, fields: lease.fields }, signatures);
   const annexes = await db.annex.findMany({ orderBy: { position: "asc" } });
   const annexBytes = await Promise.all(annexes.map((a) => deps.getObject(a.r2Key)));
-  const bytes = annexBytes.length ? await appendPdfs(base, annexBytes.map((b) => new Uint8Array(b))) : base;
+  const merged = annexBytes.length ? await appendPdfs(base, annexBytes.map((b) => new Uint8Array(b))) : base;
+  const ini = await partiesInitials();
+  const basePages = (await PDFDocument.load(base)).getPageCount();
+  const bytes = await stampInitials(merged, [ini.OWNER ?? "", ini.TENANT ?? ""], { makeRoomFromPage: basePages });
   const key = `leases/${leaseId}/bail-signe.pdf`;
   await storePdf(deps, key, bytes);
   await db.lease.update({ where: { id: leaseId }, data: { pdfKey: key } });

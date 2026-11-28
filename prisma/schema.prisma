@@ -28,6 +28,17 @@ model User {
   passwordHash String
   role         Role
   active       Boolean @default(true)
+  /// locataire : doit choisir son mot de passe et vérifier son email à la 1re connexion
+  mustChangePassword Boolean   @default(false)
+  email              String?
+  emailVerifiedAt    DateTime?
+  emailCodeHash      String?
+  emailCodeFor       String?
+  emailCodeExpires   DateTime?
+  emailCodeAttempts  Int       @default(0)
+  emailCodeSentAt    DateTime?
+  /// initiales dessinées (data:image/png), apposées en bas de chaque page des PDF
+  initialsPng        String?
 }
 
 model Lease {

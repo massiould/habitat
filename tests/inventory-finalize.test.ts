@@ -34,6 +34,7 @@ beforeEach(async () => {
   await db.inventory.update({ where: { id: invId }, data: { values: { ...(inv.values as object), "ident.datetime": "2026-11-28T09:00", "sign.entree.place": "Toulouse" } } });
   await ensureOwner();
   tenantPw = (await createTenantAccess()).password;
+  await db.user.updateMany({ data: { initialsPng: PNG, emailVerifiedAt: new Date(), mustChangePassword: false } });
   const o = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
   session.userId = o.id;
   session.role = "OWNER";
@@ -124,4 +125,13 @@ test("PDF pages are numbered « Page X / Y »", async () => {
   const bytes = await renderInventoryPdf({ structure: inv.structure as never, values: inv.values as never, conditions: example.conditions as never }, [], []);
   const text = (await pdfParse(Buffer.from(bytes))).text;
   expect(text).toMatch(/Page 1 \/ \d+/);
+});
+
+test("inventory signature needs the signer's initials when none are on file, and keeps them", async () => {
+  await db.user.updateMany({ where: { role: "TENANT" }, data: { initialsPng: null } });
+  const r1 = await call({ role: "TENANT", signerName: "M", tenantPassword: tenantPw });
+  expect(r1.status).toBe(422);
+  expect((await r1.json()).error).toMatch(/initiales/i);
+  expect((await call({ role: "TENANT", signerName: "M", tenantPassword: tenantPw, initialsPng: PNG })).status).toBe(200);
+  expect((await db.user.findFirstOrThrow({ where: { role: "TENANT" } })).initialsPng).toBe(PNG);
 });

@@ -1,4 +1,4 @@
-import { requireRole, verifyTenantPassword } from "@/lib/auth";
+import { checkInitialsImage, ownerUser, partiesInitials, requireRole, verifyTenantPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
@@ -22,6 +22,12 @@ export const POST = route(async (req: Request) => {
   const signerName = String(b.signerName ?? "").trim();
   if (!signerName) throw new HttpError(422, "Indiquez le nom du signataire");
   const imagePng = checkSignatureImage(b.imagePng);
+  // initiales de la partie qui signe (réutilisées si déjà données pour le bail)
+  const party = role === "OWNER" ? await ownerUser() : await db.user.findFirst({ where: { role, active: true } });
+  if (!party) throw new HttpError(409, role === "TENANT" ? "Aucun accès locataire" : "Compte bailleur introuvable");
+  const onFile = (await partiesInitials())[role];
+  const initialsPng = onFile ?? (b.initialsPng ? checkInitialsImage(b.initialsPng) : null);
+  if (!initialsPng) throw new HttpError(422, "Dessinez les initiales (elles figureront en bas de chaque page)");
 
   let passwordVerified = false;
   if (role === "TENANT") {
@@ -35,6 +41,8 @@ export const POST = route(async (req: Request) => {
     await db.signature.deleteMany({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE" } });
     inv = await getInventory();
   }
+
+  if (!onFile) await db.user.update({ where: { id: party.id }, data: { initialsPng } });
 
   const photoKeys = (await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, select: { r2Key: true }, orderBy: { r2Key: "asc" } })).map((p) => p.r2Key);
   await recordSignature({

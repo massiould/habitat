@@ -45,7 +45,9 @@ function req(body: unknown) {
 async function setup() {
   const lease = await seed(example);
   await ensureOwner();
-  const owner = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
+  const owner = await db.user.update({ where: { username: process.env.OWNER_USERNAME! }, data: { initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  // un locataire déjà inscrit, avec ses initiales
+  await db.user.create({ data: { username: "t0", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
   session.userId = owner.id;
   session.role = "OWNER";
   return lease;
@@ -67,7 +69,7 @@ test("sign accepts mention with odd case/spaces and finalizes when both signed",
   const r1 = await signLease(req({ signerName: "H", mention: " lu et approuvé ", imagePng: "data:image/png;base64,AA" }));
   expect(r1.status).toBe(200);
   expect(finalize).not.toHaveBeenCalled();
-  const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT" } });
+  const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
   session.userId = t.id;
   session.role = "TENANT";
   const bad = await signLease(req({ signerName: "M", mention: "ok", imagePng: "data:image/png;base64,AA" }));

@@ -8,6 +8,8 @@ type LeaseData = {
   conditions: Record<string, string>;
   missing: { OWNER: string[]; TENANT: string[] };
   fieldDefs: { key: string; filledBy: "OWNER" | "TENANT"; required: boolean }[];
+  myInitials: boolean;
+  tenantAccount: { username: string; email: string | null; emailVerified: boolean; ownPassword: boolean } | null;
   signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
 };
 type InvSummary = { locked: boolean; hasPdf: boolean; photos: number; signatures: { role: string }[] } | null;
@@ -163,7 +165,25 @@ export default function AdminPage() {
           </div>
         ) : (
           <>
-            <p className="text-sm muted">Un accès locataire existe déjà. En créer un nouveau remplace l&apos;ancien : ses identifiants ne fonctionneront plus.</p>
+            {lease.tenantAccount ? (
+              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+                <div><p className="muted">Identifiant provisoire</p><p className="font-medium">{lease.tenantAccount.username}</p></div>
+                <div>
+                  <p className="muted">Email</p>
+                  <p className="font-medium">{lease.tenantAccount.emailVerified ? <>{lease.tenantAccount.email} <span className="badge badge-ok">Vérifié</span></> : <span className="badge badge-wait">Pas encore vérifié</span>}</p>
+                </div>
+                <div>
+                  <p className="muted">Mot de passe</p>
+                  <p className="font-medium">{lease.tenantAccount.ownPassword ? <span className="badge badge-ok">Personnel</span> : <span className="badge badge-wait">Provisoire</span>}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm muted">Aucun accès locataire pour l&apos;instant.</p>
+            )}
+            <p className="text-sm muted">
+              À sa première connexion avec le mot de passe provisoire, le locataire confirme son email par un code puis choisit son propre mot de passe.
+              Créer un nouvel accès remplace l&apos;actuel : ses identifiants ne fonctionneront plus.
+            </p>
             <button className="btn self-start" onClick={createAccess}>Créer un nouvel accès</button>
           </>
         )}

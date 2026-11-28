@@ -16,12 +16,16 @@ type Data = {
   missing: { OWNER: string[]; TENANT: string[] };
   sections: Section[];
   signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
+  myInitials: boolean;
+  initials: { OWNER: boolean; TENANT: boolean };
+  myEmailVerified: boolean;
 };
 
 export default function BailPage() {
   const [data, setData] = useState<Data | null>(null);
   const [saving, setSaving] = useState<Record<string, "saving" | "saved" | "error">>({});
   const [png, setPng] = useState<string | null>(null);
+  const [initialsPng, setInitialsPng] = useState<string | null>(null);
   const [mention, setMention] = useState("");
   const [signerName, setSignerName] = useState("");
   const [msg, setMsg] = useState("");
@@ -30,6 +34,7 @@ export default function BailPage() {
   const load = useCallback(async () => {
     const r = await fetch("/api/lease", { cache: "no-store" });
     if (r.status === 401) return (window.location.href = "/login");
+    if (r.status === 403) return (window.location.href = "/bienvenue");
     const d: Data = await r.json();
     setData(d);
     setSignerName((n) => n || (d.role === "OWNER" ? d.names.owner : d.names.tenant).replace(/^(Madame|Monsieur)\s+/, ""));
@@ -58,11 +63,22 @@ export default function BailPage() {
   async function sign() {
     setBusy(true);
     setMsg("");
-    const r = await fetch("/api/lease/sign", { method: "POST", body: JSON.stringify({ signerName, mention, imagePng: png }) });
+    const r = await fetch("/api/lease/sign", { method: "POST", body: JSON.stringify({ signerName, mention, imagePng: png, initialsPng }) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
-    setMsg(d.pdfError ?? d.emailError ?? "Signature enregistrée.");
+    setMsg(d.pdfError ?? d.emailError ?? (d.waitingInitials ? "Signature enregistrée. Le PDF sera créé dès que l'autre partie aura ajouté ses initiales." : "Signature enregistrée."));
+    await load();
+  }
+
+  async function saveInitials() {
+    setBusy(true);
+    setMsg("");
+    const r = await fetch("/api/me/initials", { method: "POST", body: JSON.stringify({ initialsPng }) });
+    const d = await r.json().catch(() => ({}));
+    setBusy(false);
+    if (!r.ok) return setMsg(d.error ?? "Erreur");
+    setMsg(d.pdfError ?? d.emailError ?? (d.finalized ? "Initiales enregistrées : le bail signé a été créé et envoyé par email." : "Initiales enregistrées."));
     await load();
   }
 
@@ -107,7 +123,17 @@ export default function BailPage() {
           <section className="card flex flex-col gap-5">
             <SectionTitle n={1} title="Vos informations" subtitle="Elles figureront dans le bail. Les champs marqués * sont obligatoires." done={myMissing.length === 0} />
             <div className="grid gap-4 sm:grid-cols-2">
-              {mine.map((f) => (
+              {mine.map((f) =>
+                f.key === "tenantEmail" ? (
+                  <div key={f.key} className="field">
+                    <span>{f.label}</span>
+                    <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2.5" style={{ borderColor: "var(--line)", background: "#f7f8fa" }}>
+                      <span className="truncate">{data.fields.tenantEmail || "—"}</span>
+                      {data.myEmailVerified && <span className="badge badge-ok">Vérifié</span>}
+                    </div>
+                    <a className="link self-start text-xs" href="/bienvenue?email=1">Changer d&apos;email</a>
+                  </div>
+                ) : (
                 <label key={f.key} className="field">
                   <span className="flex items-center justify-between gap-2">
                     <span>
@@ -130,7 +156,8 @@ export default function BailPage() {
                     />
                   )}
                 </label>
-              ))}
+                ),
+              )}
             </div>
             <p className="text-xs muted">
               Chaque champ est enregistré automatiquement. Modifier un champ après une signature annule les signatures déjà données.
@@ -165,10 +192,26 @@ export default function BailPage() {
                 <p className="mt-0.5">{allMissing.join(", ")}.</p>
               </div>
             ) : mySig ? (
-              <div className="notice notice-ok">
-                Vous avez signé le {new Date(mySig.signedAt).toLocaleString("fr-FR")}.{" "}
-                {otherSig ? "" : "En attente de la signature de l'autre partie."}
-              </div>
+              <>
+                <div className="notice notice-ok">
+                  Vous avez signé le {new Date(mySig.signedAt).toLocaleString("fr-FR")}.{" "}
+                  {!otherSig
+                    ? "En attente de la signature de l'autre partie."
+                    : !data.initials.OWNER || !data.initials.TENANT
+                      ? `Le PDF sera créé dès que ${!data.myInitials ? "vous aurez" : "l'autre partie aura"} ajouté ses initiales.`
+                      : ""}
+                </div>
+                {!data.myInitials && (
+                  <div className="flex flex-col gap-3 rounded-md border p-4" style={{ borderColor: "var(--line)" }}>
+                    <p className="font-medium">Ajoutez vos initiales</p>
+                    <p className="text-sm muted">Elles figureront en bas de chaque page du bail et de ses annexes. Votre signature reste valable.</p>
+                    <SignaturePad size="initials" hint="Initiales" onChange={setInitialsPng} />
+                    <button className="btn-primary self-start" disabled={busy || !initialsPng} onClick={saveInitials}>
+                      {busy ? "Enregistrement…" : "Enregistrer mes initiales"}
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -182,7 +225,13 @@ export default function BailPage() {
                   </label>
                 </div>
                 <SignaturePad onChange={setPng} />
-                <button className="btn-primary" disabled={busy || !png || !mention || !signerName} onClick={sign}>
+                {!data.myInitials && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm font-medium">Vos initiales <span className="font-normal muted">(en bas de chaque page)</span></p>
+                    <SignaturePad size="initials" hint="Initiales" onChange={setInitialsPng} />
+                  </div>
+                )}
+                <button className="btn-primary" disabled={busy || !png || !mention || !signerName || (!data.myInitials && !initialsPng)} onClick={sign}>
                   {busy ? "Signature en cours…" : "Signer le bail"}
                 </button>
               </>

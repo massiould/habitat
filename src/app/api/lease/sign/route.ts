@@ -1,9 +1,10 @@
-import { requireRole } from "@/lib/auth";
+import { checkInitialsImage, requireRole } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getLease, leaseContent } from "@/lib/lease/store";
 import { missingFields } from "@/lib/lease/template";
-import { finalizeLease } from "@/lib/lease/finalize";
-import { bothSigned, checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
+import { finalizeLeaseIfReady } from "@/lib/lease/ready";
+import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
 
 export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
@@ -15,24 +16,21 @@ export const POST = route(async (req: Request) => {
   if (!mentionMatches(body.mention, "Lu et approuvé")) throw new HttpError(422, "Recopiez la mention « Lu et approuvé »");
   const signerName = String(body.signerName ?? "").trim();
   if (!signerName) throw new HttpError(422, "Indiquez votre nom");
+  const imagePng = checkSignatureImage(body.imagePng);
+  // initiales : apposées en bas de chaque page du PDF
+  const initialsPng = user.initialsPng ?? (body.initialsPng ? checkInitialsImage(body.initialsPng) : null);
+  if (!initialsPng) throw new HttpError(422, "Dessinez vos initiales (elles figureront en bas de chaque page)");
+  if (!user.initialsPng) await db.user.update({ where: { id: user.id }, data: { initialsPng } });
   await recordSignature({
     docType: "LEASE",
     docId: lease.id,
     role: user.role,
     signerName,
     mention: "Lu et approuvé",
-    imagePng: checkSignatureImage(body.imagePng),
+    imagePng,
     ...clientInfo(req),
     content: leaseContent(lease),
   });
-  if (await bothSigned("LEASE", lease.id)) {
-    try {
-      const res = await finalizeLease(lease.id);
-      if (res?.emailError) return Response.json({ ok: true, emailError: "Signature enregistrée et PDF créé, mais l'envoi par email a échoué. Le PDF reste téléchargeable ; le bailleur peut renvoyer l'email depuis le tableau de bord." });
-    } catch (e) {
-      console.error(e);
-      return Response.json({ ok: true, pdfError: "Signature enregistrée, mais la création du PDF a échoué. Le bailleur peut la relancer depuis le tableau de bord." });
-    }
-  }
-  return Response.json({ ok: true });
+  const res = await finalizeLeaseIfReady();
+  return Response.json({ ok: true, ...res });
 });

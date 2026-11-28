@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+import { partiesInitials, requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { route } from "@/lib/http";
 import { getInventory, roomTitles } from "@/lib/inventory/store";
@@ -9,6 +9,7 @@ export const GET = route(async () => {
   const inv = await getInventory();
   const photos = await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, orderBy: { takenAt: "asc" } });
   const sigs = await signaturesOf("INVENTORY", inv.id, "ENTREE");
+  const ini = await partiesInitials();
   return Response.json({
     id: inv.id,
     locked: !!inv.entreeLockedAt,
@@ -24,6 +25,7 @@ export const GET = route(async () => {
     },
     dwelling: { address: inv.c.edlAddress, localisation: inv.c.edlLocalisation, description: inv.c.edlDescription },
     photos: photos.map((p) => ({ id: p.id, sectionKey: p.sectionKey, caption: p.caption, takenAt: p.takenAt })),
+    initials: { OWNER: !!ini.OWNER, TENANT: !!ini.TENANT },
     signatures: sigs.map((s) => ({ role: s.role, signerName: s.signerName, signedAt: s.signedAt })),
   });
 });

@@ -11,6 +11,7 @@ export const PATCH = route(async (req: Request) => {
   const def = LEASE_FIELDS.find((f) => f.key === key);
   if (!def) throw new HttpError(400, "Champ inconnu");
   if (def.filledBy !== user.role) throw new HttpError(403, "Ce champ est rempli par l'autre partie");
+  if (key === "tenantEmail") throw new HttpError(400, "L'email se modifie par la vérification par code (bouton « Changer d'email »)");
   const v = String(value ?? "").slice(0, 500);
   if (def.options && v && !def.options.includes(v)) throw new HttpError(400, "Valeur invalide");
   const lease = await getLease();

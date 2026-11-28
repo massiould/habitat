@@ -8,6 +8,11 @@ export type MailInput = {
 
 /** Envoi via l'API Mailjet v3.1. Lève une erreur si Mailjet refuse. */
 export async function sendMail(m: MailInput): Promise<void> {
+  // tests locaux de bout en bout : n'envoie rien, écrit le message dans le journal
+  if (process.env.MAIL_LOG_ONLY === "1") {
+    console.log(`[MAIL_LOG_ONLY] à ${m.to.join(", ")} — ${m.subject}\n${m.text}`);
+    return;
+  }
   const key = process.env.MAILJET_API_KEY;
   const secret = process.env.MAILJET_SECRET_KEY;
   const from = process.env.MAILJET_FROM;

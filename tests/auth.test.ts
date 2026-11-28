@@ -48,6 +48,8 @@ describe("requireRole", () => {
     session.userId = u!.id;
     session.role = "TENANT";
     await expect(requireRole("OWNER")).rejects.toMatchObject({ status: 403 });
+    await expect(requireRole("TENANT")).rejects.toMatchObject({ status: 403, message: "ONBOARDING" });
+    await db.user.update({ where: { id: u!.id }, data: { mustChangePassword: false, emailVerifiedAt: new Date() } });
     expect((await requireRole("TENANT")).id).toBe(u!.id);
   });
 });

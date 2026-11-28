@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+import { partiesInitials, requireRole } from "@/lib/auth";
 import { route } from "@/lib/http";
 import { getLease } from "@/lib/lease/store";
 import { LEASE_FIELDS, leaseSections, missingFields } from "@/lib/lease/template";
@@ -9,12 +9,20 @@ export const GET = route(async () => {
   const user = await requireRole("OWNER", "TENANT");
   const lease = await getLease();
   const sigs = await signaturesOf("LEASE", lease.id);
+  const ini = await partiesInitials();
+  const tenantUser = user.role === "OWNER" ? await db.user.findFirst({ where: { role: "TENANT", active: true } }) : null;
   const inv = await db.inventory.findFirst({ where: { leaseId: lease.id }, select: { entreePdfKey: true } });
   return Response.json({
     role: user.role,
     locked: !!lease.lockedAt,
     hasPdf: !!lease.pdfKey,
     inventoryHasPdf: !!inv?.entreePdfKey,
+    myInitials: !!user.initialsPng,
+    initials: { OWNER: !!ini.OWNER, TENANT: !!ini.TENANT },
+    myEmailVerified: !!user.emailVerifiedAt,
+    tenantAccount: tenantUser
+      ? { username: tenantUser.username, email: tenantUser.email, emailVerified: !!tenantUser.emailVerifiedAt, ownPassword: !tenantUser.mustChangePassword }
+      : null,
     fieldDefs: LEASE_FIELDS,
     fields: lease.fields,
     conditions: user.role === "OWNER" ? lease.c : undefined,

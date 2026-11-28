@@ -1,6 +1,8 @@
 import { db } from "../db";
 import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../deliver";
 import { signaturesOf } from "../signing";
+import { stampInitials } from "../pdf/merge";
+import { partiesInitials } from "../auth";
 import type { FinalizeResult } from "../lease/finalize";
 import { getInventory } from "./store";
 import { renderInventoryPdf } from "./pdf";
@@ -30,7 +32,9 @@ async function produce(id: string, deps: Deps): Promise<Uint8Array> {
   const withBytes = [];
   for (const p of photos) withBytes.push({ ...p, bytes: await deps.getObject(p.r2Key) });
   const signatures = await signaturesOf("INVENTORY", id, "ENTREE");
-  const bytes = await renderInventoryPdf({ structure: inv.s, values: inv.v, conditions: inv.c }, withBytes, signatures);
+  const rendered = await renderInventoryPdf({ structure: inv.s, values: inv.v, conditions: inv.c }, withBytes, signatures);
+  const ini = await partiesInitials();
+  const bytes = await stampInitials(rendered, [ini.OWNER ?? "", ini.TENANT ?? ""]);
   const key = `inventories/${id}/edl-entree.pdf`;
   await storePdf(deps, key, bytes);
   await db.inventory.update({ where: { id }, data: { entreePdfKey: key } });
