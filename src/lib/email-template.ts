@@ -7,6 +7,8 @@ export type EmailContent = {
   address?: string;
   /** code mis en évidence (ex. code de vérification) */
   code?: string;
+  /** étapes numérotées, affichées avant le bouton */
+  steps?: string[];
   buttonLabel?: string;
   buttonUrl?: string;
   paragraphs: string[];
@@ -49,6 +51,16 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
             : ""
         }
         ${
+          c.steps?.length
+            ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">${c.steps
+                .map(
+                  (st, i) =>
+                    `<tr><td valign="top" style="padding:0 12px 12px 0;width:28px;"><div style="width:26px;height:26px;border-radius:13px;background:${NAVY};color:#fff;${FONT}font-size:14px;font-weight:700;line-height:26px;text-align:center;">${i + 1}</div></td><td valign="top" style="padding:3px 0 12px;${FONT}font-size:15px;line-height:22px;color:#2f3a45;">${esc(st)}</td></tr>`,
+                )
+                .join("")}</table>`
+            : ""
+        }
+        ${
           c.buttonUrl && c.buttonLabel
             ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="background:${TEAL};border-radius:5px;"><a href="${esc(c.buttonUrl)}" style="display:inline-block;padding:14px 24px;${FONT}font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">${esc(c.buttonLabel)}</a></td></tr></table>`
             : ""
@@ -71,6 +83,7 @@ export function renderEmail(c: EmailContent): { html: string; text: string } {
     c.lead,
     ...(c.address ? ["", c.address] : []),
     ...(c.code ? ["", `Code : ${c.code}`] : []),
+    ...(c.steps?.length ? ["", ...c.steps.map((st, i) => `${i + 1}. ${st}`)] : []),
     ...(c.buttonUrl ? ["", `${c.buttonLabel ?? "Accéder"} : ${c.buttonUrl}`] : []),
     ...c.paragraphs.flatMap((x) => ["", x]),
     "",

@@ -5,7 +5,12 @@ import { sessionOptions, type SessionData } from "@/lib/session";
 export async function middleware(req: NextRequest) {
   const res = NextResponse.next();
   const s = await getIronSession<SessionData>(req, res, sessionOptions());
-  if (!s.userId) return NextResponse.redirect(new URL("/login", req.url));
+  if (!s.userId) {
+    // après connexion, revenir à la page demandée (ex. lien « Relire et signer » d'un email)
+    const login = new URL("/login", req.url);
+    if (req.nextUrl.pathname !== "/bienvenue") login.searchParams.set("next", req.nextUrl.pathname);
+    return NextResponse.redirect(login);
+  }
   const p = req.nextUrl.pathname;
   if (s.role === "TENANT" && (p.startsWith("/admin") || p.startsWith("/edl")))
     return NextResponse.redirect(new URL("/bail", req.url));

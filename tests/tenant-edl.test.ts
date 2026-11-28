@@ -1,13 +1,15 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
 
-const { session, fin } = vi.hoisted(() => ({
+const { session, fin, mails } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
   fin: { calls: [] as string[] },
+  mails: [] as { to: string[]; subject: string; text: string; html?: string }[],
 }));
+vi.mock("@/lib/mail", () => ({ sendMail: async (m: (typeof mails)[number]) => void mails.push(m) }));
 vi.mock("@/lib/session", () => ({ getSession: async () => Object.assign(session, { save: async () => {} }) }));
 vi.mock("@/lib/inventory/finalize", () => ({ finalizeInventory: async (id: string) => void fin.calls.push(id) }));
 vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: async () => undefined }));
@@ -29,6 +31,7 @@ let ownerId = "";
 beforeEach(async () => {
   await resetDb();
   fin.calls.length = 0;
+  mails.length = 0;
   await seed(example);
   const inv = await db.inventory.findFirstOrThrow();
   invId = inv.id;
@@ -95,4 +98,37 @@ test("tenant cannot sign a locked inventory, and the owner cannot use the tenant
   expect((await post(tenantSign, { signerName: "M", mention: "Certifié exact", imagePng: PNG, initialsPng: PNG })).status).toBe(409);
   asOwner();
   expect((await post(tenantSign, { signerName: "M", mention: "Certifié exact", imagePng: PNG, initialsPng: PNG })).status).toBe(403);
+});
+
+describe("rappel au locataire par email", () => {
+  test("sends a simple step-by-step email to the tenant with a button to the inventory page", async () => {
+    const { POST: remind } = await import("@/app/api/inventory/remind/route");
+    await db.user.update({ where: { id: tenantId }, data: { email: "loc@x.fr" } });
+    await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role: "OWNER", signerName: "H", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
+    session.userId = tenantId;
+    session.role = "TENANT";
+    expect((await remind()).status).toBe(403); // réservé au bailleur
+    asOwner();
+    const r = await remind();
+    expect(r.status).toBe(200);
+    expect((await r.json()).to).toBe("loc@x.fr");
+    expect(mails).toHaveLength(1);
+    const m = mails[0];
+    expect(m.to).toEqual(["loc@x.fr"]);
+    expect(m.subject).toMatch(/état des lieux/i);
+    expect(m.html).toContain("/etat-des-lieux");
+    expect(m.text).toMatch(/Certifié exact/);
+    expect(m.text).toMatch(/initiales/i);
+  });
+
+  test("refuses when the tenant has already signed or the inventory is locked", async () => {
+    const { POST: remind } = await import("@/app/api/inventory/remind/route");
+    asOwner();
+    await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role: "TENANT", signerName: "M", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
+    expect((await remind()).status).toBe(409);
+    await db.signature.deleteMany({});
+    await db.inventory.update({ where: { id: invId }, data: { entreeLockedAt: new Date() } });
+    expect((await remind()).status).toBe(409);
+    expect(mails).toHaveLength(0);
+  });
 });

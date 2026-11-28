@@ -137,7 +137,10 @@ export default function AdminPage() {
           </div>
         )}
         {inv && !inv.locked && inv.signatures.length === 1 && inv.signatures[0].role === "OWNER" && (
-          <p className="notice notice-info">En attente du locataire : il relit et signe l&apos;état des lieux depuis son espace (menu « État des lieux »).</p>
+          <div className="notice notice-info flex flex-col gap-2">
+            <span>En attente du locataire : il relit, signe et paraphe l&apos;état des lieux depuis son espace (menu « État des lieux »).</span>
+            <RemindButton />
+          </div>
         )}
         {inv && !inv.locked && inv.signatures.length === 2 && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
@@ -270,5 +273,30 @@ function InitialsCard({ onSaved }: { onSaved: () => void }) {
         {busy ? "Enregistrement…" : "Enregistrer mes initiales"}
       </button>
     </section>
+  );
+}
+
+function RemindButton() {
+  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+  const [to, setTo] = useState("");
+  return (
+    <button
+      className="btn self-start py-2 text-sm"
+      disabled={state === "busy"}
+      onClick={async () => {
+        if (!confirm("Envoyer au locataire un email lui expliquant comment relire, signer et parapher l'état des lieux ?")) return;
+        setState("busy");
+        const r = await fetch("/api/inventory/remind", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          setState("idle");
+          return alert(d.error ?? "Échec de l'envoi");
+        }
+        setTo(d.to);
+        setState("sent");
+      }}
+    >
+      {state === "busy" ? "Envoi…" : state === "sent" ? `Rappel envoyé à ${to} ✓` : "✉ Rappel au locataire par email"}
+    </button>
   );
 }

@@ -19,7 +19,10 @@ export default function LoginPage() {
     const data = await res.json();
     setBusy(false);
     if (!res.ok) return setError(data.error ?? "Erreur");
-    window.location.href = data.redirect;
+    // retour à la page demandée avant la connexion (chemin interne uniquement)
+    const next = new URLSearchParams(window.location.search).get("next");
+    const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+    window.location.href = data.redirect === "/bienvenue" || !safe ? data.redirect : safe;
   }
 
   return (
