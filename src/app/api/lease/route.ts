@@ -11,12 +11,14 @@ export const GET = route(async () => {
   const sigs = await signaturesOf("LEASE", lease.id);
   const ini = await partiesInitials();
   const tenantUser = user.role === "OWNER" ? await db.user.findFirst({ where: { role: "TENANT", active: true } }) : null;
-  const inv = await db.inventory.findFirst({ where: { leaseId: lease.id }, select: { entreePdfKey: true } });
+  const inv = await db.inventory.findFirst({ where: { leaseId: lease.id }, select: { id: true, entreePdfKey: true, entreeLockedAt: true } });
+  const invTenantSig = inv ? await db.signature.findFirst({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE", role: "TENANT" } }) : null;
   return Response.json({
     role: user.role,
     locked: !!lease.lockedAt,
     hasPdf: !!lease.pdfKey,
     inventoryHasPdf: !!inv?.entreePdfKey,
+    inventoryAwaitingTenant: !!inv && !inv.entreeLockedAt && !invTenantSig,
     myInitials: !!user.initialsPng,
     initials: { OWNER: !!ini.OWNER, TENANT: !!ini.TENANT },
     myEmailVerified: !!user.emailVerifiedAt,

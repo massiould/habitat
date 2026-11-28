@@ -54,3 +54,9 @@ export function validateEntreeKey(s: InventoryStructure, key: string, value: str
       return `Clé invalide : ${key}`;
   }
 }
+
+/** Contenu signé de l'état des lieux d'entrée (empreinte SHA-256 des signatures). */
+export async function inventoryContent(inv: InventoryView) {
+  const photoKeys = (await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, select: { r2Key: true }, orderBy: { r2Key: "asc" } })).map((p) => p.r2Key);
+  return { structure: inv.s, values: inv.v, photoKeys };
+}

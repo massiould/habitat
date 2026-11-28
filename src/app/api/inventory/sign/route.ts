@@ -2,8 +2,8 @@ import { checkInitialsImage, ownerUser, partiesInitials, requireRole, verifyTena
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
-import { finalizeInventory } from "@/lib/inventory/finalize";
-import { bothSigned, checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
+import { finalizeInventoryIfReady } from "@/lib/inventory/ready";
+import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
 
 const bare = (n: string) => n.replace(/^(Madame|Monsieur|Mme|M\.)\s+/i, "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -57,14 +57,6 @@ export const POST = route(async (req: Request) => {
     content: { structure: inv.s, values: inv.v, photoKeys },
     passwordVerified,
   });
-  if (await bothSigned("INVENTORY", inv.id, "ENTREE")) {
-    try {
-      const res = await finalizeInventory(inv.id);
-      if (res?.emailError) return Response.json({ ok: true, emailError: "Signature enregistrée et PDF créé, mais l'envoi par email a échoué. Le PDF reste téléchargeable ; le bailleur peut renvoyer l'email depuis le tableau de bord." });
-    } catch (e) {
-      console.error(e);
-      return Response.json({ ok: true, pdfError: "Signature enregistrée, mais la création du PDF a échoué. Le bailleur peut la relancer depuis le tableau de bord." });
-    }
-  }
-  return Response.json({ ok: true });
+  const res = await finalizeInventoryIfReady();
+  return Response.json({ ok: true, ...res });
 });

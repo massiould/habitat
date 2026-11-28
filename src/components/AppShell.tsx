@@ -1,9 +1,9 @@
 "use client";
 import LogoutButton from "./LogoutButton";
 
-type NavKey = "admin" | "bail" | "edl";
+type NavKey = "admin" | "bail" | "edl" | "relire";
 
-const ICONS: Record<NavKey, React.ReactNode> = {
+const ICONS: Record<Exclude<NavKey, "relire">, React.ReactNode> = {
   admin: (
     <>
       <path d="M4 20V10" />
@@ -29,9 +29,10 @@ const ICONS: Record<NavKey, React.ReactNode> = {
 };
 
 export function Icon({ name, size = 20 }: { name: NavKey; size?: number }) {
+  const key = name === "relire" ? "edl" : name;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {ICONS[name]}
+      {ICONS[key]}
     </svg>
   );
 }
@@ -66,7 +67,10 @@ export default function AppShell({
           { key: "bail", href: "/bail", label: "Contrat de location" },
           { key: "edl", href: "/edl", label: "État des lieux" },
         ]
-      : [{ key: "bail", href: "/bail", label: "Contrat de location" }];
+      : [
+          { key: "bail", href: "/bail", label: "Contrat de location" },
+          { key: "relire", href: "/etat-des-lieux", label: "État des lieux" },
+        ];
 
   return (
     <div className="min-h-dvh">

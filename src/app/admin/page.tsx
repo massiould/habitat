@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import AppShell, { StatTile } from "@/components/AppShell";
+import SignaturePad from "@/components/SignaturePad";
 
 type LeaseData = {
   locked: boolean;
@@ -90,13 +91,15 @@ export default function AdminPage() {
     <AppShell title="Tableau de bord" active="admin" role="OWNER">
       {lease.conditions.dwellingSummary && <p className="-mt-1 text-sm muted">{lease.conditions.dwellingSummary}</p>}
 
+      {!lease.myInitials && <InitialsCard onSaved={load} />}
+
       <section className="card flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="card-title">Contrat de location</h2>
           {lease.locked ? <span className="badge badge-ok">Signé</span> : <span className="badge badge-wait">En cours</span>}
         </div>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <StatTile label="Vos champs" value={`${req("OWNER") - lease.missing.OWNER.length}/${req("OWNER")}`} tone={ownerDone ? "ok" : "warn"} />
+          <StatTile label="Vous" value={`${req("OWNER") - lease.missing.OWNER.length}/${req("OWNER")}`} tone={ownerDone ? "ok" : "warn"} />
           <StatTile label="Locataire" value={`${req("TENANT") - lease.missing.TENANT.length}/${req("TENANT")}`} tone={tenantDone ? "ok" : "warn"} />
           <StatTile label="Signatures" value={`${sigCount}/2`} tone={sigCount === 2 ? "ok" : "info"} />
         </div>
@@ -125,13 +128,16 @@ export default function AdminPage() {
       <section className="card flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="card-title">État des lieux d&apos;entrée</h2>
-          {inv && (inv.locked ? <span className="badge badge-ok">Signé</span> : <span className="badge badge-neutral">À faire</span>)}
+          {inv && (inv.locked ? <span className="badge badge-ok">Signé</span> : inv.signatures.length ? <span className="badge badge-wait">En attente de signature</span> : <span className="badge badge-neutral">À faire</span>)}
         </div>
         {inv && (
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <StatTile label="Photos" value={inv.photos} tone={inv.photos > 0 ? "info" : "neutral"} />
             <StatTile label="Signatures" value={`${inv.signatures.length}/2`} tone={inv.signatures.length === 2 ? "ok" : "neutral"} />
           </div>
+        )}
+        {inv && !inv.locked && inv.signatures.length === 1 && inv.signatures[0].role === "OWNER" && (
+          <p className="notice notice-info">En attente du locataire : il relit et signe l&apos;état des lieux depuis son espace (menu « État des lieux »).</p>
         )}
         {inv && !inv.locked && inv.signatures.length === 2 && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
@@ -232,5 +238,37 @@ function ResendButton({ url }: { url: string }) {
     >
       {state === "busy" ? "Envoi…" : state === "done" ? "Email envoyé ✓" : "Renvoyer par email"}
     </button>
+  );
+}
+
+function InitialsCard({ onSaved }: { onSaved: () => void }) {
+  const [png, setPng] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  return (
+    <section className="card flex flex-col gap-3" style={{ borderColor: "var(--warn)" }}>
+      <div>
+        <h2 className="card-title">Vos initiales</h2>
+        <p className="text-sm muted">Elles figurent en bas de chaque page des documents signés. Les PDF en attente seront créés dès qu&apos;elles sont enregistrées.</p>
+      </div>
+      <SignaturePad size="initials" hint="Initiales" onChange={setPng} />
+      {msg && <p className="notice notice-warn">{msg}</p>}
+      <button
+        className="btn-primary self-start"
+        disabled={busy || !png}
+        onClick={async () => {
+          setBusy(true);
+          setMsg("");
+          const r = await fetch("/api/me/initials", { method: "POST", body: JSON.stringify({ initialsPng: png }) });
+          const d = await r.json().catch(() => ({}));
+          setBusy(false);
+          if (!r.ok) return setMsg(d.error ?? "Erreur");
+          if (d.inventory?.finalized || d.finalized) alert("Initiales enregistrées : le document signé a été créé et envoyé par email.");
+          onSaved();
+        }}
+      >
+        {busy ? "Enregistrement…" : "Enregistrer mes initiales"}
+      </button>
+    </section>
   );
 }

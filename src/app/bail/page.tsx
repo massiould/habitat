@@ -10,6 +10,7 @@ type Data = {
   locked: boolean;
   hasPdf: boolean;
   inventoryHasPdf: boolean;
+  inventoryAwaitingTenant: boolean;
   fieldDefs: LeaseFieldDef[];
   fields: Record<string, string>;
   names: { owner: string; tenant: string };
@@ -97,6 +98,13 @@ export default function BailPage() {
           <p className="text-sm muted">Bail meublé · {data.names.owner} et {data.names.tenant}</p>
           {data.locked ? <span className="badge badge-ok">Signé par les deux parties</span> : <span className="badge badge-wait">En attente de signature</span>}
         </div>
+
+        {data.role === "TENANT" && data.inventoryAwaitingTenant && (
+          <a href="/etat-des-lieux" className="notice notice-info flex items-center justify-between gap-3">
+            <span><b>État des lieux d&apos;entrée :</b> relisez-le et signez-le depuis votre espace.</span>
+            <span className="font-medium">Relire et signer →</span>
+          </a>
+        )}
 
         {!data.locked && (
           <ol className="grid grid-cols-3 gap-2 text-[13px] sm:text-sm">
