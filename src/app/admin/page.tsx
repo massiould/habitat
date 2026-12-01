@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AppShell, { StatTile } from "@/components/AppShell";
 import SignaturePad from "@/components/SignaturePad";
+import ReceiptsPanel from "@/components/ReceiptsPanel";
 
 type LeaseData = {
   locked: boolean;
@@ -156,6 +157,8 @@ export default function AdminPage() {
           {inv?.hasPdf && <ResendButton url="/api/inventory/email" />}
         </div>
       </section>
+
+      {lease.locked && <ReceiptsPanel role="OWNER" />}
 
       <section className="card flex flex-col gap-3">
         <h2 className="card-title">Accès du locataire</h2>

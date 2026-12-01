@@ -91,3 +91,24 @@ model Annex {
   position Int
   r2Key    String
 }
+
+/// Quittance de loyer : émise par le bailleur quand il a reçu le virement du mois.
+model RentReceipt {
+  id           String    @id @default(cuid())
+  leaseId      String
+  /// mois concerné, « AAAA-MM »
+  period       String
+  /// période partielle (ex. arrivée en cours de mois) : 1er et dernier jour couverts ; null = mois complet
+  firstDay     Int?
+  lastDay      Int?
+  rentCents    Int
+  chargesCents Int
+  /// date de réception du paiement
+  paidOn       DateTime
+  issuedAt     DateTime  @default(now())
+  pdfKey       String?
+  emailedTo    String?
+  emailedAt    DateTime?
+
+  @@unique([leaseId, period])
+}

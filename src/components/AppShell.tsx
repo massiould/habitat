@@ -1,7 +1,7 @@
 "use client";
 import LogoutButton from "./LogoutButton";
 
-type NavKey = "admin" | "bail" | "edl" | "relire";
+type NavKey = "admin" | "bail" | "edl" | "relire" | "quittances";
 
 const ICONS: Record<Exclude<NavKey, "relire">, React.ReactNode> = {
   admin: (
@@ -24,6 +24,12 @@ const ICONS: Record<Exclude<NavKey, "relire">, React.ReactNode> = {
       <path d="M3 10.5 12 3l9 7.5" />
       <path d="M5 9.5V20h14V9.5" />
       <path d="M9.5 14.5l1.8 1.8 3.4-3.6" />
+    </>
+  ),
+  quittances: (
+    <>
+      <path d="M6 2h12v20l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 7h6M9 11h6M9 15h3" />
     </>
   ),
 };
@@ -66,10 +72,12 @@ export default function AppShell({
           { key: "admin", href: "/admin", label: "Tableau de bord" },
           { key: "bail", href: "/bail", label: "Contrat de location" },
           { key: "edl", href: "/edl", label: "État des lieux" },
+          { key: "quittances", href: "/quittances", label: "Quittances" },
         ]
       : [
           { key: "bail", href: "/bail", label: "Contrat de location" },
           { key: "relire", href: "/etat-des-lieux", label: "État des lieux" },
+          { key: "quittances", href: "/quittances", label: "Quittances" },
         ];
 
   return (
