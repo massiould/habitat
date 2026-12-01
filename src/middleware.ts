@@ -12,9 +12,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(login);
   }
   const p = req.nextUrl.pathname;
-  if (s.role === "TENANT" && (p.startsWith("/admin") || p.startsWith("/edl")))
+  if (s.role === "TENANT" && (p.startsWith("/admin") || p.startsWith("/edl") || p.startsWith("/biens")))
     return NextResponse.redirect(new URL("/bail", req.url));
   return res;
 }
 
-export const config = { matcher: ["/admin/:path*", "/bail/:path*", "/edl/:path*", "/bienvenue", "/etat-des-lieux", "/quittances"] };
+export const config = { matcher: ["/biens", "/admin/:path*", "/bail/:path*", "/edl/:path*", "/bienvenue", "/etat-des-lieux", "/quittances"] };

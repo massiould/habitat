@@ -11,5 +11,5 @@ export const POST = route(async (req: Request) => {
   s.userId = user.id;
   s.role = user.role;
   await s.save();
-  return Response.json({ redirect: user.role === "OWNER" ? "/admin" : needsOnboarding(user) ? "/bienvenue" : "/bail" });
+  return Response.json({ redirect: user.role === "OWNER" ? "/biens" : needsOnboarding(user) ? "/bienvenue" : "/bail" });
 });
