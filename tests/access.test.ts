@@ -29,6 +29,8 @@ import { POST as tenantAccess } from "@/app/api/tenant-access/route";
 import { GET as photoGet } from "@/app/api/photos/[id]/route";
 import { POST as photoPresign } from "@/app/api/photos/presign/route";
 import { POST as photoRegister } from "@/app/api/photos/route";
+import { POST as invSign } from "@/app/api/inventory/sign/route";
+import { POST as invRemind } from "@/app/api/inventory/remind/route";
 import { PATCH as valuesPatch } from "@/app/api/inventory/values/route";
 import { issueReceipt } from "@/lib/receipt/issue";
 import { partiesInitials } from "@/lib/auth";
@@ -111,6 +113,9 @@ test("quittances : accès refusé à celles d'un autre compte", async () => {
 
   const list = await (await receiptsList()).json();
   expect(list.receipts.map((r: { id: string }) => r.id)).toEqual([ra.id]);
+  as(b.owner);
+  const listB = await (await receiptsList()).json();
+  expect(listB.receipts.map((r: { id: string }) => r.id)).toEqual([rb.id]);
 });
 
 test("accès locataire : bail signé non remplaçable, autre bail intact", async () => {
@@ -163,9 +168,38 @@ test("photos : accès refusé à celles d'un autre compte, nouvelles clés rang�
 test("valeurs de l'état des lieux : seul celui du compte est modifié", async () => {
   const a = await makeAccount("A");
   const b = await makeAccount("B");
-  as(a.owner);
+  as(b.owner);
   const res = await valuesPatch(json("PATCH", { changes: { "general.obs": "RAS" } }));
   expect(res.status).toBe(200);
-  expect(((await db.inventory.findUniqueOrThrow({ where: { id: a.inventory.id } })).values as Record<string, string>)["general.obs"]).toBe("RAS");
-  expect(((await db.inventory.findUniqueOrThrow({ where: { id: b.inventory.id } })).values as Record<string, string>)["general.obs"]).toBeUndefined();
+  expect(((await db.inventory.findUniqueOrThrow({ where: { id: b.inventory.id } })).values as Record<string, string>)["general.obs"]).toBe("RAS");
+  expect(((await db.inventory.findUniqueOrThrow({ where: { id: a.inventory.id } })).values as Record<string, string>)["general.obs"]).toBeUndefined();
+});
+
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test("signature locataire : le mot de passe d'un autre compte est refusé", async () => {
+  const a = await makeAccount("A");
+  const b = await makeAccount("B");
+  for (const x of [a, b])
+    await db.inventory.update({ where: { id: x.inventory.id }, data: { values: { ...(x.inventory.values as object), "ident.datetime": "2026-11-28T09:00", "sign.entree.place": "Toulouse" } } });
+  as(b.owner);
+  const body = (pw: string) => json("POST", { role: "TENANT", signerName: "M", mention: "Certifié exact", imagePng: PNG, initialsPng: PNG, tenantPassword: pw });
+  expect((await invSign(body(a.password))).status).toBe(401);
+  expect(await db.signature.count()).toBe(0);
+  expect((await invSign(body(b.password))).status).toBe(200);
+  expect(await db.signature.count({ where: { docId: b.inventory.id } })).toBe(1);
+  expect(await db.signature.count({ where: { docId: a.inventory.id } })).toBe(0);
+});
+
+test("relance : le mail ne part que vers le locataire du compte", async () => {
+  const a = await makeAccount("A");
+  const b = await makeAccount("B");
+  as(b.owner);
+  expect((await invRemind()).status).toBe(200);
+  expect(mails).toHaveLength(1);
+  expect((mails[0] as { to: string[] }).to).toEqual([b.tenant.email!.toLowerCase()]);
+  mails.length = 0;
+  as(a.owner);
+  expect((await invRemind()).status).toBe(200);
+  expect((mails[0] as { to: string[] }).to).toEqual([a.tenant.email!.toLowerCase()]);
 });

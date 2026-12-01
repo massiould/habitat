@@ -18,9 +18,9 @@ export function as(user: User) {
 /** Compte complet et indépendant : bailleur membre, bien, bail, état des lieux, locataire lié. */
 export async function makeAccount(
   label: string,
-): Promise<{ accountId: string; owner: User; tenant: User; lease: Lease; inventory: Inventory }> {
+): Promise<{ accountId: string; owner: User; tenant: User; lease: Lease; inventory: Inventory; password: string }> {
   const n = createId().slice(0, 8);
-  const passwordHash = await bcrypt.hash("secret-" + n, 4);
+  const passwordHash = await bcrypt.hash(`pw-${label}`, 4);
   const account = await db.account.create({ data: { name: `Compte ${label}`, billingExempt: true } });
   const owner = await db.user.create({ data: { username: `bailleur-${label}-${n}`, passwordHash, role: "OWNER", email: `b-${label}-${n}@x.fr`, emailVerifiedAt: new Date() } });
   await db.accountMember.create({ data: { accountId: account.id, userId: owner.id } });
@@ -34,7 +34,7 @@ export async function makeAccount(
   const inventory = await db.inventory.create({ data: { leaseId: lease.id, structure: INVENTORY_STRUCTURE, values: initialValues() } });
   const tenant = await db.user.create({ data: { username: `locataire-${label}-${n}`, passwordHash, role: "TENANT", email: `t-${label}-${n}@x.fr`, emailVerifiedAt: new Date() } });
   await db.leaseTenant.create({ data: { leaseId: lease.id, userId: tenant.id } });
-  return { accountId: account.id, owner, tenant, lease, inventory };
+  return { accountId: account.id, owner, tenant, lease, inventory, password: `pw-${label}` };
 }
 
 /** Vue d'un bail lue directement en base (pour appeler les fonctions qui reçoivent une LeaseView). */
