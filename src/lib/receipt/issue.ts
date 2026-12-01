@@ -1,9 +1,11 @@
 import { Prisma, type RentReceipt } from "@prisma/client";
 import { db } from "../db";
+import { accountKey } from "../access";
+import { leaseTenants } from "../auth";
 import { HttpError } from "../http";
 import { errorMessage, realDeps, type Deps } from "../deliver";
 import { renderEmail } from "../email-template";
-import { getLease, type LeaseView } from "../lease/store";
+import type { LeaseView } from "../lease/store";
 import { daysInMonth, euros, isPeriod, maskIban, periodLabel, prorata, receiptLabel, span, toCents } from "./amounts";
 import { renderReceiptPdf } from "./pdf";
 
@@ -23,7 +25,7 @@ export const receiptFilename = (period: string) => `Quittance de loyer ${period}
 
 /** Email du locataire : celui vérifié sur son compte, sinon celui saisi dans le bail. */
 async function tenantEmail(lease: LeaseView): Promise<string> {
-  const tenant = await db.user.findFirst({ where: { role: "TENANT", active: true } });
+  const tenant = (await leaseTenants(lease.id))[0];
   return (tenant?.emailVerifiedAt ? tenant.email : null) ?? lease.tenant.tenantEmail ?? tenant?.email ?? "";
 }
 
@@ -50,8 +52,7 @@ function parseSpan(period: string, first: unknown, last: unknown): { firstDay: n
  * Le bailleur a reçu le virement : crée la quittance du mois, son PDF, et l'envoie au locataire.
  * Un échec d'email n'annule pas la quittance (renvoi possible depuis le tableau de bord).
  */
-export async function issueReceipt(input: IssueInput, deps: Deps = realDeps): Promise<{ receipt: RentReceipt; emailError?: string }> {
-  const lease = await getLease();
+export async function issueReceipt(lease: LeaseView, input: IssueInput, deps: Deps = realDeps): Promise<{ receipt: RentReceipt; emailError?: string }> {
   if (!lease.lockedAt) throw new HttpError(409, "Le bail doit être signé avant d'émettre des quittances");
   if (!isPeriod(input.period)) throw new HttpError(422, "Mois invalide");
   const paidOn = parseDay(input.paidOn);
@@ -80,7 +81,7 @@ export async function issueReceipt(input: IssueInput, deps: Deps = realDeps): Pr
   let bytes: Uint8Array;
   try {
     bytes = await produce(receipt, lease, deps);
-    receipt = await db.rentReceipt.update({ where: { id: receipt.id }, data: { pdfKey: pdfKey(receipt) } });
+    receipt = await db.rentReceipt.update({ where: { id: receipt.id }, data: { pdfKey: newPdfKey(lease, receipt) } });
   } catch (e) {
     // rien n'a été envoyé : on efface pour pouvoir réessayer
     await db.rentReceipt.delete({ where: { id: receipt.id } }).catch(() => {});
@@ -96,7 +97,7 @@ export async function issueReceipt(input: IssueInput, deps: Deps = realDeps): Pr
   }
 }
 
-const pdfKey = (r: RentReceipt) => `receipts/${r.leaseId}/quittance-${r.period}.pdf`;
+const newPdfKey = (lease: LeaseView, r: RentReceipt) => accountKey(lease.accountId, `receipts/${r.leaseId}/quittance-${r.period}.pdf`);
 
 async function produce(r: RentReceipt, lease: LeaseView, deps: Deps): Promise<Uint8Array> {
   const ownerSig = await db.signature.findFirst({
@@ -128,7 +129,7 @@ async function produce(r: RentReceipt, lease: LeaseView, deps: Deps): Promise<Ui
     signPlace: lease.owner.signPlace?.trim() || lease.c.ownerCity,
     ownerSignaturePng: ownerSig?.imagePng,
   });
-  await deps.putObject(pdfKey(r), bytes, "application/pdf");
+  await deps.putObject(newPdfKey(lease, r), bytes, "application/pdf");
   return bytes;
 }
 
@@ -159,10 +160,9 @@ async function sendReceipt(r: RentReceipt, lease: LeaseView, bytes: Uint8Array, 
 }
 
 /** Renvoi manuel d'une quittance déjà émise. */
-export async function resendReceipt(id: string, deps: Deps = realDeps): Promise<RentReceipt> {
+export async function resendReceipt(lease: LeaseView, id: string, deps: Deps = realDeps): Promise<RentReceipt> {
   const r = await db.rentReceipt.findUnique({ where: { id } });
-  if (!r?.pdfKey) throw new HttpError(404, "Quittance introuvable");
-  const lease = await getLease();
+  if (!r?.pdfKey || r.leaseId !== lease.id) throw new HttpError(404, "Quittance introuvable");
   const bytes = new Uint8Array(await deps.getObject(r.pdfKey));
   try {
     return await sendReceipt(r, lease, bytes, deps);

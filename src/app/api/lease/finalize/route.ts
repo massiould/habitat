@@ -6,11 +6,11 @@ import { bothSigned } from "@/lib/signing";
 
 /** Relance la génération et l'envoi si une première tentative a échoué. */
 export const POST = route(async () => {
-  await requireRole("OWNER");
-  const lease = await getLease();
+  const user = await requireRole("OWNER");
+  const lease = await getLease(user);
   if (!(await bothSigned("LEASE", lease.id))) throw new HttpError(409, "Les deux signatures sont nécessaires");
-  const ini = await partiesInitials();
+  const ini = await partiesInitials(lease);
   if (!ini.OWNER || !ini.TENANT) throw new HttpError(409, !ini.OWNER ? "Ajoutez d'abord vos initiales (tableau de bord)" : "Le locataire doit d'abord ajouter ses initiales");
-  const res = await finalizeLease(lease.id);
+  const res = await finalizeLease(lease);
   return Response.json({ ok: true, emailError: res?.emailError });
 });

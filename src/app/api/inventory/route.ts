@@ -5,11 +5,11 @@ import { getInventory, roomTitles } from "@/lib/inventory/store";
 import { signaturesOf } from "@/lib/signing";
 
 export const GET = route(async () => {
-  await requireRole("OWNER");
-  const inv = await getInventory();
+  const user = await requireRole("OWNER");
+  const inv = await getInventory(user);
   const photos = await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, orderBy: { takenAt: "asc" } });
   const sigs = await signaturesOf("INVENTORY", inv.id, "ENTREE");
-  const ini = await partiesInitials();
+  const ini = await partiesInitials({ id: inv.leaseId, accountId: inv.accountId });
   return Response.json({
     id: inv.id,
     locked: !!inv.entreeLockedAt,

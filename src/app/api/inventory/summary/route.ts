@@ -5,8 +5,8 @@ import { getInventory } from "@/lib/inventory/store";
 import { signaturesOf } from "@/lib/signing";
 
 export const GET = route(async () => {
-  await requireRole("OWNER");
-  const inv = await getInventory();
+  const user = await requireRole("OWNER");
+  const inv = await getInventory(user);
   return Response.json({
     locked: !!inv.entreeLockedAt,
     hasPdf: !!inv.entreePdfKey,

@@ -8,7 +8,7 @@ import { issueReceipt } from "@/lib/receipt/issue";
 /** Quittances émises (les deux parties) + montants par défaut issus du bail. */
 export const GET = route(async () => {
   const user = await requireRole("OWNER", "TENANT");
-  const lease = await getLease();
+  const lease = await getLease(user);
   const receipts = await db.rentReceipt.findMany({ where: { leaseId: lease.id, pdfKey: { not: null } }, orderBy: { period: "desc" } });
   return Response.json({
     leaseSigned: !!lease.lockedAt,
@@ -30,10 +30,10 @@ export const GET = route(async () => {
 
 /** Le bailleur a reçu le virement : crée la quittance et l'envoie au locataire. */
 export const POST = route(async (req: Request) => {
-  await requireRole("OWNER");
+  const user = await requireRole("OWNER");
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) throw new HttpError(400, "Requête invalide");
-  const { receipt, emailError } = await issueReceipt({
+  const { receipt, emailError } = await issueReceipt(await getLease(user), {
     period: body.period,
     paidOn: body.paidOn,
     firstDay: body.firstDay,

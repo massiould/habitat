@@ -3,6 +3,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkTenant } from "./fixtures";
 
 const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?: "OWNER" | "TENANT" } }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
@@ -26,6 +27,7 @@ beforeEach(async () => {
 
 test("tenant cannot write", async () => {
   const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  await linkTenant((await db.lease.findFirstOrThrow()).id, t.id);
   session.userId = t.id;
   session.role = "TENANT";
   expect((await patch({ "room.wc.0.entree": "B" })).status).toBe(403);

@@ -3,6 +3,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkTenant } from "./fixtures";
 
 const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?: "OWNER" | "TENANT" } }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
@@ -27,6 +28,7 @@ beforeEach(async () => {
 
 test("tenant cannot presign", async () => {
   const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  await linkTenant((await db.lease.findFirstOrThrow()).id, t.id);
   session.userId = t.id;
   session.role = "TENANT";
   expect((await post(presign, { inventoryId: invId, sectionKey: "wc", phase: "ENTREE" })).status).toBe(403);
@@ -34,7 +36,7 @@ test("tenant cannot presign", async () => {
 
 test("presign gives a key under the inventory; unknown section refused", async () => {
   const d = await (await post(presign, { inventoryId: invId, sectionKey: "wc", phase: "ENTREE" })).json();
-  expect(d.key).toMatch(new RegExp(`^inventories/${invId}/ENTREE/wc/[a-z0-9]+\\.jpg$`));
+  expect(d.key).toMatch(new RegExp(`^accounts/acc_legacy/inventories/${invId}/ENTREE/wc/[a-z0-9]+\\.jpg$`));
   expect((await post(presign, { inventoryId: invId, sectionKey: "garage", phase: "ENTREE" })).status).toBe(400);
 });
 

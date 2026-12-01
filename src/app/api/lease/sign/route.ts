@@ -9,7 +9,7 @@ import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from
 export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
   const body = await req.json();
-  const lease = await getLease();
+  const lease = await getLease(user);
   if (lease.lockedAt) throw new HttpError(409, "Le bail est déjà signé et verrouillé");
   const missing = [...missingFields("OWNER", lease.fields), ...missingFields("TENANT", lease.fields)];
   if (missing.length) throw new HttpError(422, `Champs à compléter : ${missing.map((m) => m.label).join(", ")}`);
@@ -31,6 +31,6 @@ export const POST = route(async (req: Request) => {
     ...clientInfo(req),
     content: leaseContent(lease),
   });
-  const res = await finalizeLeaseIfReady();
+  const res = await finalizeLeaseIfReady(lease);
   return Response.json({ ok: true, ...res });
 });

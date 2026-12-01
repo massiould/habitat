@@ -4,6 +4,8 @@ import type { Role, User } from "@prisma/client";
 import { db } from "./db";
 import { getSession } from "./session";
 import { HttpError } from "./http";
+import { LEGACY_ACCOUNT_ID } from "./access";
+import type { LeaseView } from "./lease/store";
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 10);
 
@@ -12,13 +14,23 @@ export async function ensureOwner(): Promise<void> {
   const password = process.env.OWNER_PASSWORD;
   if (!username || !password) throw new Error("OWNER_USERNAME/OWNER_PASSWORD manquants");
   const existing = await db.user.findUnique({ where: { username } });
-  if (existing && (await bcrypt.compare(password, existing.passwordHash))) return;
-  const passwordHash = await hashPassword(password);
-  await db.user.upsert({
-    where: { username },
-    create: { username, passwordHash, role: "OWNER" },
-    update: { passwordHash, role: "OWNER", active: true },
-  });
+  let user = existing;
+  if (!existing || !(await bcrypt.compare(password, existing.passwordHash))) {
+    const passwordHash = await hashPassword(password);
+    user = await db.user.upsert({
+      where: { username },
+      create: { username, passwordHash, role: "OWNER" },
+      update: { passwordHash, role: "OWNER", active: true },
+    });
+  }
+  // le bailleur configuré rejoint le compte repris de l'existant, s'il existe
+  if (user && (await db.account.findUnique({ where: { id: LEGACY_ACCOUNT_ID } }))) {
+    await db.accountMember.upsert({
+      where: { accountId_userId: { accountId: LEGACY_ACCOUNT_ID, userId: user.id } },
+      create: { accountId: LEGACY_ACCOUNT_ID, userId: user.id },
+      update: {},
+    });
+  }
 }
 
 export async function verifyCredentials(username: string, password: string): Promise<User | null> {
@@ -51,20 +63,26 @@ export async function requireRole(...roles: Role[]): Promise<User> {
   return user;
 }
 
-/** Compte bailleur configuré (OWNER_USERNAME), sinon le premier compte bailleur actif. */
-export async function ownerUser(): Promise<User | null> {
-  const name = process.env.OWNER_USERNAME;
-  return (name ? await db.user.findUnique({ where: { username: name } }) : null) ?? db.user.findFirst({ where: { role: "OWNER", active: true } });
+/** Locataires actifs du bail. */
+export async function leaseTenants(leaseId: string): Promise<User[]> {
+  const rows = await db.leaseTenant.findMany({ where: { leaseId, user: { active: true } }, include: { user: true }, orderBy: { userId: "asc" } });
+  return rows.map((r) => r.user);
 }
 
-/** Initiales des deux parties (null si l'une manque). */
-export async function partiesInitials(): Promise<{ OWNER: string | null; TENANT: string | null }> {
-  const [o, t] = await Promise.all([
-    // plusieurs comptes bailleur peuvent exister (identifiant changé) : n'importe lequel ayant des initiales
-    db.user.findFirst({ where: { role: "OWNER", active: true, initialsPng: { not: null } }, select: { initialsPng: true } }),
-    db.user.findFirst({ where: { role: "TENANT", active: true }, select: { initialsPng: true } }),
-  ]);
-  return { OWNER: o?.initialsPng ?? null, TENANT: t?.initialsPng ?? null };
+/** Membres actifs du compte du bail, le bailleur configuré (OWNER_USERNAME) en premier. */
+export async function leaseOwners(lease: Pick<LeaseView, "accountId">): Promise<User[]> {
+  const rows = await db.accountMember.findMany({ where: { accountId: lease.accountId, user: { active: true } }, include: { user: true }, orderBy: { userId: "asc" } });
+  const name = process.env.OWNER_USERNAME;
+  return rows.map((r) => r.user).sort((x, y) => Number(y.username === name) - Number(x.username === name));
+}
+
+/** Initiales des deux parties du bail (null si l'une manque). */
+export async function partiesInitials(lease: Pick<LeaseView, "id" | "accountId">): Promise<{ OWNER: string | null; TENANT: string | null }> {
+  const [owners, tenants] = await Promise.all([leaseOwners(lease), leaseTenants(lease.id)]);
+  return {
+    OWNER: owners.find((u) => u.initialsPng)?.initialsPng ?? null,
+    TENANT: tenants.find((u) => u.initialsPng)?.initialsPng ?? null,
+  };
 }
 
 export function checkInitialsImage(png: unknown): string {
@@ -75,18 +93,24 @@ export function checkInitialsImage(png: unknown): string {
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-export async function createTenantAccess(): Promise<{ username: string; password: string }> {
+export async function createTenantAccess(lease: LeaseView): Promise<{ username: string; password: string }> {
+  if (lease.lockedAt) throw new HttpError(409, "Le bail est signé : l'accès locataire ne peut plus être remplacé");
   const username = `locataire-${String(randomInt(0, 10000)).padStart(4, "0")}`;
   const password = Array.from({ length: 12 }, () => ALPHABET[randomInt(0, ALPHABET.length)]).join("");
   const passwordHash = await hashPassword(password);
-  await db.$transaction([
-    db.user.deleteMany({ where: { role: "TENANT" } }),
-    db.user.create({ data: { username, passwordHash, role: "TENANT", mustChangePassword: true } }),
-  ]);
+  await db.$transaction(async (tx) => {
+    const old = (await tx.leaseTenant.findMany({ where: { leaseId: lease.id }, select: { userId: true } })).map((r) => r.userId);
+    await tx.leaseTenant.deleteMany({ where: { leaseId: lease.id } });
+    // un compte n'est supprimé que s'il n'est rattaché à aucun autre bail
+    await tx.user.deleteMany({ where: { id: { in: old }, role: "TENANT", leaseTenancies: { none: {} } } });
+    const user = await tx.user.create({ data: { username, passwordHash, role: "TENANT", mustChangePassword: true } });
+    await tx.leaseTenant.create({ data: { leaseId: lease.id, userId: user.id } });
+  });
   return { username, password };
 }
 
-export async function verifyTenantPassword(password: string): Promise<boolean> {
-  const t = await db.user.findFirst({ where: { role: "TENANT", active: true } });
-  return !!t && (await bcrypt.compare(password, t.passwordHash));
+export async function verifyTenantPassword(leaseId: string, password: string): Promise<boolean> {
+  const tenants = await leaseTenants(leaseId);
+  for (const t of tenants) if (await bcrypt.compare(password, t.passwordHash)) return true;
+  return false;
 }

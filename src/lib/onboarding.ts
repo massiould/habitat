@@ -6,6 +6,7 @@ import { hashPassword } from "./auth";
 import { sendMail } from "./mail";
 import { renderEmail } from "./email-template";
 import { getLease } from "./lease/store";
+import { leaseIdsOf } from "./access";
 import { invalidateSignatures } from "./signing";
 
 const CODE_TTL_MS = 15 * 60 * 1000;
@@ -56,10 +57,12 @@ export async function verifyEmailCode(user: User, rawCode: unknown): Promise<str
   });
   // l'email vérifié devient l'email du locataire dans le bail
   if (user.role === "TENANT") {
-    const lease = await getLease();
-    if (!lease.lockedAt && (lease.tenant.tenantEmail ?? "").trim().toLowerCase() !== email) {
-      await db.lease.update({ where: { id: lease.id }, data: { tenantFields: { ...lease.tenant, tenantEmail: email } } });
-      await invalidateSignatures("LEASE", lease.id);
+    for (const id of await leaseIdsOf(user)) {
+      const lease = await getLease(user, id);
+      if (!lease.lockedAt && (lease.tenant.tenantEmail ?? "").trim().toLowerCase() !== email) {
+        await db.lease.update({ where: { id: lease.id }, data: { tenantFields: { ...lease.tenant, tenantEmail: email } } });
+        await invalidateSignatures("LEASE", lease.id);
+      }
     }
   }
   return email;

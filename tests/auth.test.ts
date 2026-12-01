@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?: "OWNER" | "TENANT" } }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 
+import { makeAccount, viewOf } from "./fixtures";
 import { createTenantAccess, ensureOwner, hashPassword, requireRole, verifyCredentials } from "@/lib/auth";
 
 beforeEach(async () => {
@@ -30,8 +31,9 @@ describe("verifyCredentials", () => {
 
 describe("createTenantAccess", () => {
   test("replaces the previous tenant", async () => {
-    const a = await createTenantAccess();
-    const b = await createTenantAccess();
+    const { lease } = await makeAccount("Z");
+    const a = await createTenantAccess(await viewOf(lease.id));
+    const b = await createTenantAccess(await viewOf(lease.id));
     expect(await db.user.count({ where: { role: "TENANT" } })).toBe(1);
     expect(a.password).toHaveLength(12);
     expect(b.username).toMatch(/^locataire-\d{4}$/);
@@ -42,7 +44,8 @@ describe("createTenantAccess", () => {
 
 describe("requireRole", () => {
   test("throws 403 for a tenant on owner routes, 401 without session", async () => {
-    const t = await createTenantAccess();
+    const { lease } = await makeAccount("Z");
+    const t = await createTenantAccess(await viewOf(lease.id));
     const u = await verifyCredentials(t.username, t.password);
     await expect(requireRole("OWNER")).rejects.toMatchObject({ status: 401 });
     session.userId = u!.id;

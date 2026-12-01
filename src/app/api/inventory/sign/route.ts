@@ -1,4 +1,4 @@
-import { checkInitialsImage, ownerUser, partiesInitials, requireRole, verifyTenantPassword } from "@/lib/auth";
+import { checkInitialsImage, leaseOwners, leaseTenants, partiesInitials, requireRole, verifyTenantPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
@@ -8,11 +8,11 @@ import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from
 const bare = (n: string) => n.replace(/^(Madame|Monsieur|Mme|M\.)\s+/i, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 export const POST = route(async (req: Request) => {
-  await requireRole("OWNER");
+  const user = await requireRole("OWNER");
   const b = await req.json();
   const role = b.role === "TENANT" ? "TENANT" : b.role === "OWNER" ? "OWNER" : null;
   if (!role) throw new HttpError(400, "Rôle invalide");
-  let inv = await getInventory();
+  let inv = await getInventory(user);
   if (inv.entreeLockedAt) throw new HttpError(409, "Déjà signé et verrouillé");
   const missing = [];
   if (!inv.v["ident.datetime"]) missing.push("date et heure (étape 1)");
@@ -23,15 +23,16 @@ export const POST = route(async (req: Request) => {
   if (!signerName) throw new HttpError(422, "Indiquez le nom du signataire");
   const imagePng = checkSignatureImage(b.imagePng);
   // initiales de la partie qui signe (réutilisées si déjà données pour le bail)
-  const party = role === "OWNER" ? await ownerUser() : await db.user.findFirst({ where: { role, active: true } });
+  const lease = { id: inv.leaseId, accountId: inv.accountId };
+  const party = role === "OWNER" ? (await leaseOwners(lease))[0] : (await leaseTenants(inv.leaseId))[0];
   if (!party) throw new HttpError(409, role === "TENANT" ? "Aucun accès locataire" : "Compte bailleur introuvable");
-  const onFile = (await partiesInitials())[role];
+  const onFile = (await partiesInitials(lease))[role];
   const initialsPng = onFile ?? (b.initialsPng ? checkInitialsImage(b.initialsPng) : null);
   if (!initialsPng) throw new HttpError(422, "Dessinez les initiales (elles figureront en bas de chaque page)");
 
   let passwordVerified = false;
   if (role === "TENANT") {
-    if (!(await verifyTenantPassword(String(b.tenantPassword ?? "")))) throw new HttpError(401, "Mot de passe du locataire incorrect");
+    if (!(await verifyTenantPassword(inv.leaseId, String(b.tenantPassword ?? "")))) throw new HttpError(401, "Mot de passe du locataire incorrect");
     passwordVerified = true;
   }
 
@@ -39,7 +40,7 @@ export const POST = route(async (req: Request) => {
     await db.$executeRaw`UPDATE "Inventory" SET "values" = "values" || ${JSON.stringify({ "parties.ownerRep": signerName })}::jsonb WHERE id = ${inv.id}`;
     // la modification invalide une éventuelle signature du locataire déjà posée
     await db.signature.deleteMany({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE" } });
-    inv = await getInventory();
+    inv = await getInventory(user);
   }
 
   if (!onFile) await db.user.update({ where: { id: party.id }, data: { initialsPng } });
@@ -57,6 +58,6 @@ export const POST = route(async (req: Request) => {
     content: { structure: inv.s, values: inv.v, photoKeys },
     passwordVerified,
   });
-  const res = await finalizeInventoryIfReady();
+  const res = await finalizeInventoryIfReady(inv);
   return Response.json({ ok: true, ...res });
 });

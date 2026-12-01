@@ -7,10 +7,10 @@ import { signaturesOf } from "@/lib/signing";
 /** Lecture seule de l'état des lieux d'entrée (bailleur et locataire). */
 export const GET = route(async () => {
   const user = await requireRole("OWNER", "TENANT");
-  const inv = await getInventory();
+  const inv = await getInventory(user);
   const photos = await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, orderBy: { takenAt: "asc" } });
   const sigs = await signaturesOf("INVENTORY", inv.id, "ENTREE");
-  const ini = await partiesInitials();
+  const ini = await partiesInitials({ id: inv.leaseId, accountId: inv.accountId });
   return Response.json({
     role: user.role,
     locked: !!inv.entreeLockedAt,

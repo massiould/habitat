@@ -4,8 +4,8 @@ import { getInventory } from "@/lib/inventory/store";
 import { presignGet } from "@/lib/r2";
 
 export const GET = route(async () => {
-  await requireRole("OWNER", "TENANT");
-  const inv = await getInventory();
+  const user = await requireRole("OWNER", "TENANT");
+  const inv = await getInventory(user);
   if (!inv.entreePdfKey) throw new HttpError(404, "Pas encore de PDF");
   return Response.redirect(await presignGet(inv.entreePdfKey, 300, "Etat des lieux d'entree.pdf"), 302);
 });

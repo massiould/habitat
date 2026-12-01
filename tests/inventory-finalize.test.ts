@@ -5,6 +5,8 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { viewOf } from "./fixtures";
+import { getInventory } from "@/lib/inventory/store";
 
 const { session, fin } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
@@ -13,7 +15,7 @@ const { session, fin } = vi.hoisted(() => ({
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 vi.mock("@/lib/inventory/finalize", async (orig) => {
   const real = await orig<typeof import("@/lib/inventory/finalize")>();
-  return { ...real, finalizeInventory: async (id: string) => void fin.calls.push(id) };
+  return { ...real, finalizeInventory: async (i: { id: string }) => void fin.calls.push(i.id) };
 });
 
 import { POST as sign } from "@/app/api/inventory/sign/route";
@@ -33,7 +35,7 @@ beforeEach(async () => {
   invId = inv.id;
   await db.inventory.update({ where: { id: invId }, data: { values: { ...(inv.values as object), "ident.datetime": "2026-11-28T09:00", "sign.entree.place": "Toulouse" } } });
   await ensureOwner();
-  tenantPw = (await createTenantAccess()).password;
+  tenantPw = (await createTenantAccess(await viewOf((await db.inventory.findFirstOrThrow()).leaseId))).password;
   await db.user.updateMany({ data: { initialsPng: PNG, emailVerifiedAt: new Date(), mustChangePassword: false } });
   const o = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
   session.userId = o.id;
@@ -94,12 +96,13 @@ test("finalizeInventory stores the PDF once and emails both parties", async () =
     getObject: async () => Buffer.alloc(0),
     sendMail: async (m: { to: string[] }) => void mails.push(m),
   };
-  await finalizeInventory(invId, deps);
-  await finalizeInventory(invId, deps);
-  expect(puts).toEqual([`inventories/${invId}/edl-entree.pdf`]);
+  const owner = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
+  await finalizeInventory(await getInventory(owner), deps);
+  await finalizeInventory(await getInventory(owner), deps);
+  expect(puts).toEqual([`accounts/acc_legacy/inventories/${invId}/edl-entree.pdf`]);
   expect(mails.map((m) => m.to[0]).sort()).toEqual(["loc@x.fr", "proprio@x.fr"]);
   const inv = await db.inventory.findUniqueOrThrow({ where: { id: invId } });
-  expect(inv.entreePdfKey).toBe(`inventories/${invId}/edl-entree.pdf`);
+  expect(inv.entreePdfKey).toBe(`accounts/acc_legacy/inventories/${invId}/edl-entree.pdf`);
 });
 
 test("PDF renders whatever the photo layout across page breaks (portrait photos, all graded, both signatures)", async () => {

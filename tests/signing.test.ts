@@ -3,10 +3,11 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkTenant } from "./fixtures";
 
 const { session, finalize } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
-  finalize: vi.fn(async (_id: string): Promise<{ emailError?: string } | undefined> => undefined),
+  finalize: vi.fn(async (_l: unknown): Promise<{ emailError?: string } | undefined> => undefined),
 }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: finalize }));
@@ -47,7 +48,8 @@ async function setup() {
   await ensureOwner();
   const owner = await db.user.update({ where: { username: process.env.OWNER_USERNAME! }, data: { initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
   // un locataire déjà inscrit, avec ses initiales
-  await db.user.create({ data: { username: "t0", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  const t0 = await db.user.create({ data: { username: "t0", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  await linkTenant(lease.id, t0.id);
   session.userId = owner.id;
   session.role = "OWNER";
   return lease;
@@ -70,13 +72,14 @@ test("sign accepts mention with odd case/spaces and finalizes when both signed",
   expect(r1.status).toBe(200);
   expect(finalize).not.toHaveBeenCalled();
   const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+  await linkTenant(lease.id, t.id);
   session.userId = t.id;
   session.role = "TENANT";
   const bad = await signLease(req({ signerName: "M", mention: "ok", imagePng: "data:image/png;base64,AA" }));
   expect(bad.status).toBe(422);
   const r2 = await signLease(req({ signerName: "M", mention: "Lu et approuvé", imagePng: "data:image/png;base64,AA" }));
   expect(r2.status).toBe(200);
-  expect(finalize).toHaveBeenCalledWith(lease.id);
+  expect(finalize).toHaveBeenCalledWith(expect.objectContaining({ id: lease.id }));
   const sig = await db.signature.findFirstOrThrow({ where: { role: "TENANT" } });
   expect(sig.ip).toBe("9.9.9.9");
 });

@@ -14,7 +14,7 @@ export const PATCH = route(async (req: Request) => {
   if (key === "tenantEmail") throw new HttpError(400, "L'email se modifie par la vérification par code (bouton « Changer d'email »)");
   const v = String(value ?? "").slice(0, 500);
   if (def.options && v && !def.options.includes(v)) throw new HttpError(400, "Valeur invalide");
-  const lease = await getLease();
+  const lease = await getLease(user);
   if (lease.lockedAt) throw new HttpError(409, "Le bail est signé et verrouillé");
   const column = user.role === "OWNER" ? "ownerFields" : "tenantFields";
   const current = user.role === "OWNER" ? lease.owner : lease.tenant;

@@ -3,22 +3,24 @@ import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../delive
 import { signaturesOf } from "../signing";
 import { stampInitials } from "../pdf/merge";
 import { partiesInitials } from "../auth";
+import { accountKey } from "../access";
 import type { FinalizeResult } from "../lease/finalize";
-import { getInventory } from "./store";
+import type { InventoryView } from "./store";
 import { renderInventoryPdf } from "./pdf";
 
-export async function finalizeInventory(id: string, deps: Deps = realDeps): Promise<FinalizeResult | undefined> {
+export async function finalizeInventory(inv: InventoryView, deps: Deps = realDeps): Promise<FinalizeResult | undefined> {
+  const id = inv.id;
   const claimed = await db.inventory.updateMany({ where: { id, entreeLockedAt: null, entreePdfKey: null }, data: { entreeLockedAt: new Date() } });
   if (claimed.count === 0) return undefined;
   let bytes: Uint8Array;
   try {
-    bytes = await produce(id, deps);
+    bytes = await produce(inv, deps);
   } catch (e) {
     await db.inventory.update({ where: { id }, data: { entreeLockedAt: null } });
     throw e;
   }
   try {
-    await sendInventory(bytes, deps);
+    await sendInventory(inv, bytes, deps);
     return {};
   } catch (e) {
     console.error(e);
@@ -26,23 +28,22 @@ export async function finalizeInventory(id: string, deps: Deps = realDeps): Prom
   }
 }
 
-async function produce(id: string, deps: Deps): Promise<Uint8Array> {
-  const inv = await getInventory();
+async function produce(inv: InventoryView, deps: Deps): Promise<Uint8Array> {
+  const id = inv.id;
   const photos = await db.photo.findMany({ where: { inventoryId: id, phase: "ENTREE" }, orderBy: { takenAt: "asc" } });
   const withBytes = [];
   for (const p of photos) withBytes.push({ ...p, bytes: await deps.getObject(p.r2Key) });
   const signatures = await signaturesOf("INVENTORY", id, "ENTREE");
   const rendered = await renderInventoryPdf({ structure: inv.s, values: inv.v, conditions: inv.c }, withBytes, signatures);
-  const ini = await partiesInitials();
+  const ini = await partiesInitials({ id: inv.leaseId, accountId: inv.accountId });
   const bytes = await stampInitials(rendered, [ini.OWNER ?? "", ini.TENANT ?? ""]);
-  const key = `inventories/${id}/edl-entree.pdf`;
+  const key = accountKey(inv.accountId, `inventories/${id}/edl-entree.pdf`);
   await storePdf(deps, key, bytes);
   await db.inventory.update({ where: { id }, data: { entreePdfKey: key } });
   return bytes;
 }
 
-async function sendInventory(bytes: Uint8Array, deps: Deps) {
-  const inv = await getInventory();
+async function sendInventory(inv: InventoryView, bytes: Uint8Array, deps: Deps) {
   const lease = await db.lease.findUniqueOrThrow({ where: { id: inv.leaseId } });
   const owner = (lease.ownerFields ?? {}) as Record<string, string>;
   const tenant = (lease.tenantFields ?? {}) as Record<string, string>;
@@ -63,8 +64,7 @@ async function sendInventory(bytes: Uint8Array, deps: Deps) {
 }
 
 /** Renvoi manuel de l'email de l'état des lieux signé (depuis le tableau de bord). */
-export async function emailInventory(deps: Deps = realDeps): Promise<void> {
-  const inv = await getInventory();
+export async function emailInventory(inv: InventoryView, deps: Deps = realDeps): Promise<void> {
   if (!inv.entreePdfKey) throw new Error("L'état des lieux n'est pas encore signé");
-  await sendInventory(new Uint8Array(await deps.getObject(inv.entreePdfKey)), deps);
+  await sendInventory(inv, new Uint8Array(await deps.getObject(inv.entreePdfKey)), deps);
 }

@@ -5,10 +5,10 @@ import { getInventory, validateEntreeKey } from "@/lib/inventory/store";
 import { invalidateSignatures } from "@/lib/signing";
 
 export const PATCH = route(async (req: Request) => {
-  await requireRole("OWNER");
+  const user = await requireRole("OWNER");
   const { changes } = (await req.json()) as { changes: Record<string, unknown> };
   if (!changes || typeof changes !== "object") throw new HttpError(400, "Corps invalide");
-  const inv = await getInventory();
+  const inv = await getInventory(user);
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux d'entrée est signé et verrouillé");
   const clean: Record<string, string> = {};
   for (const [k, raw] of Object.entries(changes)) {

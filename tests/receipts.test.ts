@@ -4,6 +4,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkOwner, linkTenant, viewOf } from "./fixtures";
 import { issueReceipt, resendReceipt } from "@/lib/receipt/issue";
 import { toCents, periodBounds, periodLabel, prorata, receiptLabel } from "@/lib/receipt/amounts";
 import type { MailInput } from "@/lib/mail";
@@ -61,7 +62,7 @@ test("amount and period helpers", () => {
 
 test("partial period: amounts default to the lease amounts pro rata of the days", async () => {
   const f = fakeDeps();
-  const { receipt } = await issueReceipt({ period: "2026-11", paidOn: "2026-11-16", firstDay: 15, lastDay: 30 }, f.deps);
+  const { receipt } = await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-16", firstDay: 15, lastDay: 30 }, f.deps);
   // 500 € et 20 € × 16/30
   expect([receipt.firstDay, receipt.lastDay, receipt.rentCents, receipt.chargesCents]).toEqual([15, 30, 26667, 1067]);
   expect(f.mails[0].subject).toBe("Quittance de loyer — novembre 2026 (du 15 au 30)");
@@ -73,19 +74,19 @@ test("partial period: amounts default to the lease amounts pro rata of the days"
 
 test("partial period: invalid days rejected, full-month span stored as a full month", async () => {
   const f = fakeDeps();
-  await expect(issueReceipt({ period: "2026-11", paidOn: "2026-11-16", firstDay: 20, lastDay: 10 }, f.deps)).rejects.toMatchObject({ status: 422 });
-  await expect(issueReceipt({ period: "2026-02", paidOn: "2026-11-16", firstDay: 1, lastDay: 30 }, f.deps)).rejects.toMatchObject({ status: 422 });
-  const { receipt } = await issueReceipt({ period: "2026-11", paidOn: "2026-11-16", firstDay: 1, lastDay: 30 }, f.deps);
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-16", firstDay: 20, lastDay: 10 }, f.deps)).rejects.toMatchObject({ status: 422 });
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-02", paidOn: "2026-11-16", firstDay: 1, lastDay: 30 }, f.deps)).rejects.toMatchObject({ status: 422 });
+  const { receipt } = await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-16", firstDay: 1, lastDay: 30 }, f.deps);
   expect([receipt.firstDay, receipt.lastDay, receipt.rentCents]).toEqual([null, null, 50000]);
 });
 
 test("issuing creates the PDF, stores it and emails the tenant with the receipt attached", async () => {
   const f = fakeDeps();
-  const { receipt, emailError } = await issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, f.deps);
+  const { receipt, emailError } = await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, f.deps);
   expect(emailError).toBeUndefined();
   expect(receipt.rentCents).toBe(50000);
   expect(receipt.chargesCents).toBe(2000);
-  expect(receipt.pdfKey).toBe(`receipts/${leaseId}/quittance-2026-11.pdf`);
+  expect(receipt.pdfKey).toBe(`accounts/acc_legacy/receipts/${leaseId}/quittance-2026-11.pdf`);
   expect(receipt.emailedTo).toBe("loc@x.fr");
   expect(f.mails).toHaveLength(1);
   expect(f.mails[0].to).toEqual(["loc@x.fr"]);
@@ -100,33 +101,33 @@ test("issuing creates the PDF, stores it and emails the tenant with the receipt 
 });
 
 test("custom amounts (e.g. prorata) override the lease defaults", async () => {
-  const { receipt } = await issueReceipt({ period: "2026-10", paidOn: "2026-10-15", rent: "250", charges: "10,5" }, fakeDeps().deps);
+  const { receipt } = await issueReceipt(await viewOf(leaseId), { period: "2026-10", paidOn: "2026-10-15", rent: "250", charges: "10,5" }, fakeDeps().deps);
   expect([receipt.rentCents, receipt.chargesCents]).toEqual([25000, 1050]);
 });
 
 test("one receipt per month; invalid inputs rejected", async () => {
   const f = fakeDeps();
-  await issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, f.deps);
-  await expect(issueReceipt({ period: "2026-11", paidOn: "2026-11-04" }, f.deps)).rejects.toMatchObject({ status: 409 });
-  await expect(issueReceipt({ period: "2026-13", paidOn: "2026-11-04" }, f.deps)).rejects.toMatchObject({ status: 422 });
-  await expect(issueReceipt({ period: "2026-12", paidOn: "2999-01-01" }, f.deps)).rejects.toMatchObject({ status: 422 });
-  await expect(issueReceipt({ period: "2026-12", paidOn: "2026-12-01", rent: "x" }, f.deps)).rejects.toMatchObject({ status: 422 });
+  await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, f.deps);
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-04" }, f.deps)).rejects.toMatchObject({ status: 409 });
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-13", paidOn: "2026-11-04" }, f.deps)).rejects.toMatchObject({ status: 422 });
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-12", paidOn: "2999-01-01" }, f.deps)).rejects.toMatchObject({ status: 422 });
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-12", paidOn: "2026-12-01", rent: "x" }, f.deps)).rejects.toMatchObject({ status: 422 });
   expect(await db.rentReceipt.count()).toBe(1);
 });
 
 test("unsigned lease: no receipt", async () => {
   await db.lease.update({ where: { id: leaseId }, data: { lockedAt: null } });
-  await expect(issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, fakeDeps().deps)).rejects.toMatchObject({ status: 409 });
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, fakeDeps().deps)).rejects.toMatchObject({ status: 409 });
 });
 
 test("email failure keeps the receipt; it can be resent", async () => {
   const broken = fakeDeps(true);
-  const { receipt, emailError } = await issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, broken.deps);
+  const { receipt, emailError } = await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, broken.deps);
   expect(emailError).toMatch(/Mailjet en panne/);
   expect(receipt.emailedAt).toBeNull();
   const ok = fakeDeps();
   ok.store.set(receipt.pdfKey!, broken.store.get(receipt.pdfKey!)!);
-  const r = await resendReceipt(receipt.id, ok.deps);
+  const r = await resendReceipt(await viewOf(leaseId), receipt.id, ok.deps);
   expect(r.emailedTo).toBe("loc@x.fr");
   expect(ok.mails).toHaveLength(1);
 });
@@ -134,14 +135,15 @@ test("email failure keeps the receipt; it can be resent", async () => {
 test("storage failure rolls back so the owner can retry", async () => {
   const f = fakeDeps();
   f.deps.putObject.mockRejectedValueOnce(new Error("R2 down"));
-  await expect(issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, f.deps)).rejects.toThrow("R2 down");
+  await expect(issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, f.deps)).rejects.toThrow("R2 down");
   expect(await db.rentReceipt.count()).toBe(0);
-  await issueReceipt({ period: "2026-11", paidOn: "2026-11-03" }, f.deps);
+  await issueReceipt(await viewOf(leaseId), { period: "2026-11", paidOn: "2026-11-03" }, f.deps);
   expect(await db.rentReceipt.count()).toBe(1);
 });
 
 test("routes: tenant can list but not issue; owner sees defaults", async () => {
   const tenant = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date() } });
+  await linkTenant(leaseId, tenant.id);
   session.userId = tenant.id;
   session.role = "TENANT";
   const post = await issueRoute(new Request("http://x", { method: "POST", body: JSON.stringify({ period: "2026-11", paidOn: "2026-11-03" }) }));
@@ -151,6 +153,7 @@ test("routes: tenant can list but not issue; owner sees defaults", async () => {
   expect(list.defaults).toBeUndefined();
 
   const owner = await db.user.create({ data: { username: "bailleur", passwordHash: "x", role: "OWNER" } });
+  await linkOwner(owner.id);
   session.userId = owner.id;
   session.role = "OWNER";
   const ownerList = await (await listRoute()).json();

@@ -4,25 +4,27 @@ import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../delive
 import { appendPdfs, stampInitials } from "../pdf/merge";
 import { partiesInitials } from "../auth";
 import { signaturesOf } from "../signing";
-import { getLease } from "./store";
+import { accountKey } from "../access";
+import type { LeaseView } from "./store";
 import { renderLeasePdf } from "./pdf";
 
 export type FinalizeResult = { emailError?: string };
 
-export async function finalizeLease(leaseId: string, deps: Deps = realDeps): Promise<FinalizeResult | undefined> {
+export async function finalizeLease(lease: LeaseView, deps: Deps = realDeps): Promise<FinalizeResult | undefined> {
+  const leaseId = lease.id;
   // verrou atomique : un seul appel passe
   const claimed = await db.lease.updateMany({ where: { id: leaseId, pdfKey: null, lockedAt: null }, data: { lockedAt: new Date() } });
   if (claimed.count === 0) return undefined;
   let bytes: Uint8Array;
   try {
-    bytes = await produce(leaseId, deps);
+    bytes = await produce(lease, deps);
   } catch (e) {
     await db.lease.update({ where: { id: leaseId }, data: { lockedAt: null } });
     throw e;
   }
   // le PDF est stocké : un échec d'email n'annule rien, il pourra être renvoyé
   try {
-    await sendLease(bytes, deps);
+    await sendLease(lease, bytes, deps);
     return {};
   } catch (e) {
     console.error(e);
@@ -30,24 +32,23 @@ export async function finalizeLease(leaseId: string, deps: Deps = realDeps): Pro
   }
 }
 
-async function produce(leaseId: string, deps: Deps): Promise<Uint8Array> {
-  const lease = await getLease();
+async function produce(lease: LeaseView, deps: Deps): Promise<Uint8Array> {
+  const leaseId = lease.id;
   const signatures = await signaturesOf("LEASE", leaseId);
   const base = await renderLeasePdf({ conditions: lease.c, fields: lease.fields }, signatures);
-  const annexes = await db.annex.findMany({ orderBy: { position: "asc" } });
+  const annexes = await db.annex.findMany({ where: { propertyId: lease.propertyId }, orderBy: { position: "asc" } });
   const annexBytes = await Promise.all(annexes.map((a) => deps.getObject(a.r2Key)));
   const merged = annexBytes.length ? await appendPdfs(base, annexBytes.map((b) => new Uint8Array(b))) : base;
-  const ini = await partiesInitials();
+  const ini = await partiesInitials(lease);
   const basePages = (await PDFDocument.load(base)).getPageCount();
   const bytes = await stampInitials(merged, [ini.OWNER ?? "", ini.TENANT ?? ""], { makeRoomFromPage: basePages });
-  const key = `leases/${leaseId}/bail-signe.pdf`;
+  const key = accountKey(lease.accountId, `leases/${leaseId}/bail-signe.pdf`);
   await storePdf(deps, key, bytes);
   await db.lease.update({ where: { id: leaseId }, data: { pdfKey: key } });
   return bytes;
 }
 
-async function sendLease(bytes: Uint8Array, deps: Deps) {
-  const lease = await getLease();
+async function sendLease(lease: LeaseView, bytes: Uint8Array, deps: Deps) {
   await emailPdf(deps, {
     to: [
       { email: lease.fields.ownerEmail ?? "", name: lease.c.ownerName },
@@ -63,8 +64,7 @@ async function sendLease(bytes: Uint8Array, deps: Deps) {
 }
 
 /** Renvoi manuel de l'email du bail signé (depuis le tableau de bord). */
-export async function emailLease(leaseId: string, deps: Deps = realDeps): Promise<void> {
-  const lease = await getLease();
-  if (lease.id !== leaseId || !lease.pdfKey) throw new Error("Le bail n'est pas encore signé");
-  await sendLease(new Uint8Array(await deps.getObject(lease.pdfKey)), deps);
+export async function emailLease(lease: LeaseView, deps: Deps = realDeps): Promise<void> {
+  if (!lease.pdfKey) throw new Error("Le bail n'est pas encore signé");
+  await sendLease(lease, new Uint8Array(await deps.getObject(lease.pdfKey)), deps);
 }

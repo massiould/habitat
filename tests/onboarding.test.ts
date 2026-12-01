@@ -3,6 +3,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkOwner, viewOf } from "./fixtures";
 
 const { session, mails, fin } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT"; save?: () => Promise<void> },
@@ -11,7 +12,7 @@ const { session, mails, fin } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/session", () => ({ getSession: async () => Object.assign(session, { save: async () => {} }) }));
 vi.mock("@/lib/mail", () => ({ sendMail: async (m: (typeof mails)[number]) => void mails.push(m) }));
-vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: async (id: string) => void fin.calls.push(id) }));
+vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: async (l: { id: string }) => void fin.calls.push(l.id) }));
 
 import { POST as login } from "@/app/api/login/route";
 import { POST as sendCode } from "@/app/api/onboarding/email/route";
@@ -36,7 +37,7 @@ beforeEach(async () => {
   fin.calls.length = 0;
   leaseId = (await seed(example)).id;
   await ensureOwner();
-  tmp = await createTenantAccess();
+  tmp = await createTenantAccess(await viewOf(leaseId));
 });
 
 async function loginAsTenant(password = tmp.password) {
@@ -148,7 +149,8 @@ test("a new tenant access always requires onboarding", async () => {
 
 test("owner initials are found whichever owner account holds them (username changed)", async () => {
   const { partiesInitials } = await import("@/lib/auth");
-  await db.user.create({ data: { username: "ancien-bailleur", passwordHash: "x", role: "OWNER" } });
+  const old = await db.user.create({ data: { username: "ancien-bailleur", passwordHash: "x", role: "OWNER" } });
+  await linkOwner(old.id);
   await db.user.update({ where: { username: process.env.OWNER_USERNAME! }, data: { initialsPng: PNG } });
-  expect((await partiesInitials()).OWNER).toBe(PNG);
+  expect((await partiesInitials(await viewOf(leaseId))).OWNER).toBe(PNG);
 });

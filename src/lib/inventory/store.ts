@@ -3,14 +3,16 @@ import { db } from "../db";
 import { HttpError } from "../http";
 import { roomTitle, type InventoryStructure } from "./template";
 import type { LeaseConditions } from "../lease/template";
+import { getLease } from "../lease/store";
+import type { Actor } from "../access";
 
-export type InventoryView = Inventory & { s: InventoryStructure; v: Record<string, string>; c: LeaseConditions };
+export type InventoryView = Inventory & { s: InventoryStructure; v: Record<string, string>; c: LeaseConditions; accountId: string };
 
-export async function getInventory(): Promise<InventoryView> {
-  const inv = await db.inventory.findFirst();
+export async function getInventory(actor: Actor, leaseId?: string): Promise<InventoryView> {
+  const lease = await getLease(actor, leaseId);
+  const inv = await db.inventory.findFirst({ where: { leaseId: lease.id } });
   if (!inv) throw new HttpError(404, "Aucun état des lieux");
-  const lease = await db.lease.findUniqueOrThrow({ where: { id: inv.leaseId } });
-  return { ...inv, s: inv.structure as InventoryStructure, v: (inv.values ?? {}) as Record<string, string>, c: lease.conditions as LeaseConditions };
+  return { ...inv, s: inv.structure as InventoryStructure, v: (inv.values ?? {}) as Record<string, string>, c: lease.c, accountId: lease.accountId };
 }
 
 export const roomTitles = (inv: InventoryView) =>

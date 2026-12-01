@@ -3,6 +3,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkTenant } from "./fixtures";
 
 const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?: "OWNER" | "TENANT" } }));
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
@@ -15,9 +16,11 @@ import { ensureOwner } from "@/lib/auth";
 let leaseId = "";
 async function as(role: "OWNER" | "TENANT") {
   if (role === "OWNER") await ensureOwner();
-  const u =
-    (await db.user.findFirst({ where: { role } })) ??
-    (await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } }));
+  let u = await db.user.findFirst({ where: { role } });
+  if (!u) {
+    u = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
+    await linkTenant(leaseId, u.id);
+  }
   session.userId = u.id;
   session.role = role;
 }

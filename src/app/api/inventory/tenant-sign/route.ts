@@ -12,7 +12,7 @@ import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from
 export const POST = route(async (req: Request) => {
   const user = await requireRole("TENANT");
   const b = await req.json();
-  const inv = await getInventory();
+  const inv = await getInventory(user);
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux est déjà signé et verrouillé");
   if (!inv.v["ident.datetime"] || !inv.v["sign.entree.place"]) throw new HttpError(409, "Le bailleur doit d'abord compléter l'état des lieux");
   if (!mentionMatches(b.mention, "Certifié exact")) throw new HttpError(422, "Recopiez la mention « Certifié exact »");
@@ -35,6 +35,6 @@ export const POST = route(async (req: Request) => {
     // connecté avec son mot de passe personnel (email vérifié)
     passwordVerified: true,
   });
-  const res = await finalizeInventoryIfReady();
+  const res = await finalizeInventoryIfReady(inv);
   return Response.json({ ok: true, ...res });
 });

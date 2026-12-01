@@ -3,6 +3,7 @@ import { resetDb } from "./helpers";
 import { db } from "@/lib/db";
 import example from "../private/seed.example.json";
 import { seed } from "../scripts/seed";
+import { linkTenant } from "./fixtures";
 
 const { session, fin, mails } = vi.hoisted(() => ({
   session: {} as { userId?: string; role?: "OWNER" | "TENANT" },
@@ -11,7 +12,7 @@ const { session, fin, mails } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/mail", () => ({ sendMail: async (m: (typeof mails)[number]) => void mails.push(m) }));
 vi.mock("@/lib/session", () => ({ getSession: async () => Object.assign(session, { save: async () => {} }) }));
-vi.mock("@/lib/inventory/finalize", () => ({ finalizeInventory: async (id: string) => void fin.calls.push(id) }));
+vi.mock("@/lib/inventory/finalize", () => ({ finalizeInventory: async (i: { id: string }) => void fin.calls.push(i.id) }));
 vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: async () => undefined }));
 
 import { GET as view } from "@/app/api/inventory/view/route";
@@ -39,6 +40,7 @@ beforeEach(async () => {
   await ensureOwner();
   ownerId = (await db.user.findFirstOrThrow({ where: { role: "OWNER" } })).id;
   tenantId = (await db.user.create({ data: { username: "loc", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date() } })).id;
+  await linkTenant((await db.lease.findFirstOrThrow()).id, tenantId);
   session.userId = tenantId;
   session.role = "TENANT";
 });

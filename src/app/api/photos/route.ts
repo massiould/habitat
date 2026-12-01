@@ -1,3 +1,4 @@
+import { accountKey } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
@@ -6,12 +7,14 @@ import { photoSections } from "@/lib/inventory/photos";
 import { invalidateSignatures } from "@/lib/signing";
 
 export const POST = route(async (req: Request) => {
-  await requireRole("OWNER");
+  const user = await requireRole("OWNER");
   const b = await req.json();
-  const inv = await getInventory();
+  const inv = await getInventory(user);
   if (b.inventoryId !== inv.id || b.phase !== "ENTREE" || !photoSections(inv.s).includes(b.sectionKey)) throw new HttpError(400, "Paramètres invalides");
-  const prefix = `inventories/${inv.id}/ENTREE/${b.sectionKey}/`;
-  if (typeof b.key !== "string" || !b.key.startsWith(prefix) || !/^[a-z0-9]+\.jpg$/.test(b.key.slice(prefix.length))) throw new HttpError(400, "Clé invalide");
+  // nouveau préfixe (par compte) ou ancien (photos déjà enregistrées avant les comptes)
+  const prefixes = [accountKey(inv.accountId, `inventories/${inv.id}/ENTREE/${b.sectionKey}/`), `inventories/${inv.id}/ENTREE/${b.sectionKey}/`];
+  const prefix = typeof b.key === "string" ? prefixes.find((p) => b.key.startsWith(p)) : undefined;
+  if (!prefix || !/^[a-z0-9]+\.jpg$/.test(b.key.slice(prefix.length))) throw new HttpError(400, "Clé invalide");
   if (inv.entreeLockedAt) throw new HttpError(409, "État des lieux verrouillé");
   const takenAt = new Date(b.takenAt);
   const exists = await db.photo.findUnique({ where: { r2Key: b.key } });
@@ -25,9 +28,9 @@ export const POST = route(async (req: Request) => {
 });
 
 export const DELETE = route(async (req: Request) => {
-  await requireRole("OWNER");
+  const user = await requireRole("OWNER");
   const { id } = await req.json();
-  const inv = await getInventory();
+  const inv = await getInventory(user);
   if (inv.entreeLockedAt) throw new HttpError(409, "État des lieux verrouillé");
   const r = await db.photo.deleteMany({ where: { id: String(id), inventoryId: inv.id } });
   if (r.count) await invalidateSignatures("INVENTORY", inv.id, "ENTREE");

@@ -6,10 +6,10 @@ import { errorMessage } from "@/lib/deliver";
 
 /** Renvoie par email le bail signé au bailleur et au locataire. */
 export const POST = route(async () => {
-  await requireRole("OWNER");
-  const lease = await getLease();
+  const user = await requireRole("OWNER");
+  const lease = await getLease(user);
   try {
-    await emailLease(lease.id);
+    await emailLease(lease);
   } catch (e) {
     throw new HttpError(502, `Envoi impossible : ${errorMessage(e)}`);
   }

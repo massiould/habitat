@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+import { leaseTenants, requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
@@ -8,14 +8,14 @@ import { renderEmail } from "@/lib/email-template";
 
 /** Le bailleur envoie au locataire un rappel simple : relire, signer et parapher l'état des lieux. */
 export const POST = route(async () => {
-  await requireRole("OWNER");
-  const inv = await getInventory();
+  const user = await requireRole("OWNER");
+  const inv = await getInventory(user);
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux est déjà signé et verrouillé");
   const signed = await db.signature.findFirst({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE", role: "TENANT" } });
   if (signed) throw new HttpError(409, "Le locataire a déjà signé l'état des lieux");
-  const tenant = await db.user.findFirst({ where: { role: "TENANT", active: true } });
+  const tenant = (await leaseTenants(inv.leaseId))[0];
   if (!tenant) throw new HttpError(409, "Aucun accès locataire");
-  const lease = await getLease();
+  const lease = await getLease(user, inv.leaseId);
   const to = (tenant.email ?? lease.tenant.tenantEmail ?? "").trim().toLowerCase();
   if (!to) throw new HttpError(409, "Aucun email connu pour le locataire");
 
