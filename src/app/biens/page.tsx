@@ -12,13 +12,23 @@ type Property = {
 
 export default function BiensPage() {
   const [properties, setProperties] = useState<Property[] | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    fetch("/api/properties", { cache: "no-store" }).then(async (r) => {
-      if (r.status === 401) return (window.location.href = "/login");
-      if (r.status === 403) return (window.location.href = "/bail");
-      setProperties((await r.json()).properties);
-    });
+    fetch("/api/properties", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 401) return (window.location.href = "/login");
+        if (r.status === 403) return (window.location.href = "/bail");
+        if (!r.ok) return setFailed(true);
+        setProperties((await r.json()).properties);
+      })
+      .catch(() => setFailed(true));
   }, []);
+  if (failed)
+    return (
+      <AppShell title="Mes biens" active="biens" role="OWNER">
+        <p className="notice notice-warn">Impossible de charger vos biens. Réessayez.</p>
+      </AppShell>
+    );
   if (!properties) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   return (
     <AppShell title="Mes biens" active="biens" role="OWNER">

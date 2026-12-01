@@ -26,7 +26,7 @@ export default function BienvenuePage() {
     const r = await fetch("/api/me", { cache: "no-store" });
     if (r.status === 401) return (window.location.href = "/login");
     const m: Me = await r.json();
-    if (m.role === "OWNER") return (window.location.href = "/admin");
+    if (m.role === "OWNER") return (window.location.href = "/biens");
     if (!m.needsOnboarding && !changeEmail) return (window.location.href = "/bail");
     setMe(m);
     setEmail((e) => e || m.pendingEmail || m.email || "");

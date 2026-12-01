@@ -4,6 +4,7 @@ import { LEGACY_ACCOUNT_ID } from "../src/lib/access";
 import type { LeaseConditions } from "../src/lib/lease/template";
 import { INVENTORY_STRUCTURE, initialValues } from "../src/lib/inventory/template";
 
+// Note : la migration 20261202090000 utilise split_part sans trim ; seed() trim en plus (cosmétique).
 /** Libellé du bien : texte avant le premier « — » du résumé du logement. */
 function propertyLabel(summary: string | undefined) {
   return (summary ?? "").split(" — ")[0].trim() || "Mon logement";
@@ -16,7 +17,7 @@ export async function seed(input: { conditions: LeaseConditions }, opts: { accou
     update: {},
     create: { id: accountId, name: "Compte principal", billingExempt: true },
   });
-  let lease = await db.lease.findFirst();
+  let lease = await db.lease.findFirst({ where: { property: { accountId } } });
   if (!lease) {
     let property = await db.property.findFirst({ where: { accountId } });
     if (!property)

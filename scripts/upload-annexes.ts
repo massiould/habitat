@@ -14,10 +14,11 @@ async function main() {
     { position: 3, title: "État des risques", key: "annexes/3-errial.pdf", bytes: readFileSync(errial) },
   ];
   const property = await db.property.findFirst({ where: { accountId: LEGACY_ACCOUNT_ID } });
+  if (!property) throw new Error("Aucun bien : lancez d'abord le seed");
   await db.annex.deleteMany();
   for (const it of items) {
     await putObject(it.key, it.bytes, "application/pdf");
-    await db.annex.create({ data: { title: it.title, position: it.position, r2Key: it.key, propertyId: property?.id } });
+    await db.annex.create({ data: { title: it.title, position: it.position, r2Key: it.key, propertyId: property.id } });
     console.log("✓", it.title);
   }
 }

@@ -6,5 +6,5 @@ export const POST = route(async (req: Request) => {
   const user = await requireUser();
   const { password } = await req.json();
   await setOwnPassword(user, password);
-  return Response.json({ ok: true, redirect: user.role === "OWNER" ? "/admin" : "/bail" });
+  return Response.json({ ok: true, redirect: user.role === "OWNER" ? "/biens" : "/bail" });
 });
