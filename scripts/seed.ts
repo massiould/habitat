@@ -1,11 +1,34 @@
 import { readFileSync } from "node:fs";
 import { db } from "../src/lib/db";
+import { LEGACY_ACCOUNT_ID } from "../src/lib/access";
 import type { LeaseConditions } from "../src/lib/lease/template";
 import { INVENTORY_STRUCTURE, initialValues } from "../src/lib/inventory/template";
 
-export async function seed(input: { conditions: LeaseConditions }) {
+/** Libellé du bien : texte avant le premier « — » du résumé du logement. */
+function propertyLabel(summary: string | undefined) {
+  return (summary ?? "").split(" — ")[0].trim() || "Mon logement";
+}
+
+export async function seed(input: { conditions: LeaseConditions }, opts: { accountId?: string } = {}) {
+  const accountId = opts.accountId ?? LEGACY_ACCOUNT_ID;
+  await db.account.upsert({
+    where: { id: accountId },
+    update: {},
+    create: { id: accountId, name: "Compte principal", billingExempt: true },
+  });
   let lease = await db.lease.findFirst();
-  if (!lease) lease = await db.lease.create({ data: { conditions: input.conditions } });
+  if (!lease) {
+    let property = await db.property.findFirst({ where: { accountId } });
+    if (!property)
+      property = await db.property.create({
+        data: {
+          accountId,
+          label: propertyLabel(input.conditions.dwellingSummary),
+          address: input.conditions.address ?? "",
+        },
+      });
+    lease = await db.lease.create({ data: { conditions: input.conditions, propertyId: property.id } });
+  }
   const inv = await db.inventory.findFirst({ where: { leaseId: lease.id } });
   if (!inv)
     await db.inventory.create({

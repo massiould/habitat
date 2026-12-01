@@ -22,32 +22,107 @@ enum Phase {
   SORTIE
 }
 
+enum RentalMode {
+  ENTIER
+  CHAMBRES
+}
+
+enum LeaseType {
+  MEUBLE
+  VIDE
+}
+
+model Account {
+  id            String          @id @default(cuid())
+  name          String
+  billingExempt Boolean         @default(false)
+  createdAt     DateTime        @default(now())
+  members       AccountMember[]
+  properties    Property[]
+}
+
+model AccountMember {
+  accountId String
+  userId    String
+  account   Account @relation(fields: [accountId], references: [id])
+  user      User    @relation(fields: [userId], references: [id])
+
+  @@id([accountId, userId])
+  @@index([userId])
+}
+
+model Property {
+  id               String     @id @default(cuid())
+  accountId        String
+  account          Account    @relation(fields: [accountId], references: [id])
+  label            String
+  address          String
+  rentalMode       RentalMode @default(ENTIER)
+  defaultLeaseType LeaseType  @default(MEUBLE)
+  createdAt        DateTime   @default(now())
+  units            Unit[]
+  leases           Lease[]
+
+  @@index([accountId])
+}
+
+model Unit {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+  label      String
+  position   Int      @default(0)
+  leases     Lease[]
+
+  @@index([propertyId])
+}
+
+model LeaseTenant {
+  leaseId String
+  userId  String
+  lease   Lease  @relation(fields: [leaseId], references: [id])
+  user    User   @relation(fields: [userId], references: [id])
+
+  @@id([leaseId, userId])
+  @@index([userId])
+}
+
 model User {
-  id           String  @id @default(cuid())
-  username     String  @unique
-  passwordHash String
-  role         Role
-  active       Boolean @default(true)
+  id                 String          @id @default(cuid())
+  username           String          @unique
+  passwordHash       String
+  role               Role
+  active             Boolean         @default(true)
   /// locataire : doit choisir son mot de passe et vérifier son email à la 1re connexion
-  mustChangePassword Boolean   @default(false)
+  mustChangePassword Boolean         @default(false)
   email              String?
   emailVerifiedAt    DateTime?
   emailCodeHash      String?
   emailCodeFor       String?
   emailCodeExpires   DateTime?
-  emailCodeAttempts  Int       @default(0)
+  emailCodeAttempts  Int             @default(0)
   emailCodeSentAt    DateTime?
   /// initiales dessinées (data:image/png), apposées en bas de chaque page des PDF
   initialsPng        String?
+  accountMemberships AccountMember[]
+  leaseTenancies     LeaseTenant[]
 }
 
 model Lease {
-  id           String    @id @default(cuid())
+  id           String        @id @default(cuid())
   conditions   Json
-  ownerFields  Json      @default("{}")
-  tenantFields Json      @default("{}")
+  ownerFields  Json          @default("{}")
+  tenantFields Json          @default("{}")
   lockedAt     DateTime?
   pdfKey       String?
+  propertyId   String
+  property     Property      @relation(fields: [propertyId], references: [id])
+  unitId       String?
+  unit         Unit?         @relation(fields: [unitId], references: [id])
+  type         LeaseType     @default(MEUBLE)
+  tenants      LeaseTenant[]
+
+  @@index([propertyId])
 }
 
 model Signature {
@@ -86,10 +161,11 @@ model Photo {
 }
 
 model Annex {
-  id       String @id @default(cuid())
-  title    String
-  position Int
-  r2Key    String
+  id         String  @id @default(cuid())
+  title      String
+  position   Int
+  r2Key      String
+  propertyId String?
 }
 
 /// Quittance de loyer : émise par le bailleur quand il a reçu le virement du mois.
