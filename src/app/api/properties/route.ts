@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { accountIdsOf } from "@/lib/access";
 import { db } from "@/lib/db";
 import { route } from "@/lib/http";
+import { createProperty } from "@/lib/property-store";
 
 /** Biens des comptes du bailleur, avec leurs baux. */
 export const GET = route(async () => {
@@ -24,4 +25,9 @@ export const GET = route(async () => {
       })),
     })),
   });
+});
+
+export const POST = route(async (req: Request) => {
+  const user = await requireRole("OWNER");
+  return Response.json(await createProperty(user, await req.json()));
 });

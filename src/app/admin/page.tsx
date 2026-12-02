@@ -4,6 +4,7 @@ import AppShell, { StatTile } from "@/components/AppShell";
 import SignaturePad from "@/components/SignaturePad";
 import ReceiptsPanel from "@/components/ReceiptsPanel";
 import LeaseChooser from "@/components/LeaseChooser";
+import { LABELS } from "@/lib/lease/labels";
 import { useLeaseId, withBail, withLease } from "@/components/useLeaseId";
 
 type LeaseData = {
@@ -17,40 +18,6 @@ type LeaseData = {
   signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
 };
 type InvSummary = { locked: boolean; hasPdf: boolean; photos: number; signatures: { role: string }[] } | null;
-
-const LABELS: Record<string, string> = {
-  ownerName: "Bailleur (civilité, prénom, NOM)",
-  ownerBirth: "Bailleur — date et lieu de naissance",
-  ownerCity: "Bailleur — ville / pays",
-  tenantName: "Locataire (civilité, prénom, NOM)",
-  dwellingSummary: "Logement (résumé)",
-  address: "Adresse du logement",
-  localisation: "Localisation",
-  housingType: "Type d'habitat",
-  legalRegime: "Régime juridique",
-  constructionPeriod: "Période de construction",
-  surface: "Surface habitable",
-  mainRooms: "Pièces principales",
-  otherParts: "Autres parties",
-  hotWater: "Eau chaude sanitaire",
-  privateAccessories: "Locaux accessoires privatifs",
-  commonParts: "Parties communes",
-  itTech: "Technologies de l'information",
-  rent: "Loyer HC (€)",
-  rentWords: "Loyer en lettres",
-  charges: "Forfait de charges (€)",
-  total: "Total mensuel (€)",
-  deposit: "Dépôt de garantie (€)",
-  depositWords: "Dépôt en lettres",
-  irlQuarter: "IRL — trimestre",
-  irlValue: "IRL — valeur",
-  irlPublished: "IRL — date de publication",
-  edlAddress: "État des lieux — adresse",
-  edlLocalisation: "État des lieux — localisation",
-  edlDescription: "État des lieux — description",
-  tenantAddressInPlace: "Adresse du locataire dans les lieux",
-  parkingNumber: "N° de parking",
-};
 
 export default function AdminPage() {
   const leaseId = useLeaseId();

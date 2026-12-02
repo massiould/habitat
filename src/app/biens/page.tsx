@@ -32,12 +32,13 @@ export default function BiensPage() {
   if (!properties) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   return (
     <AppShell title="Mes biens" active="biens" role="OWNER">
+      <a href="/biens/nouveau" className="btn-primary self-start">Ajouter un bien</a>
       {properties.length === 0 && <p className="notice notice-info">Aucun bien pour l&apos;instant.</p>}
       {properties.map((p) => (
         <section key={p.id} className="card flex flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="card-title">{p.label}</h2>
+              <h2 className="card-title"><a href={`/biens/${encodeURIComponent(p.id)}`} className="link">{p.label}</a></h2>
               {p.address && <p className="text-sm muted">{p.address}</p>}
             </div>
             <span className="badge badge-neutral">{p.rentalMode === "CHAMBRES" ? "Par chambres" : "En entier"}</span>
