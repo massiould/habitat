@@ -1,5 +1,5 @@
 import { requireRole } from "@/lib/auth";
-import { HttpError, route } from "@/lib/http";
+import { HttpError, body, route } from "@/lib/http";
 import { addAnnex, listAnnexes, removeAnnex } from "@/lib/property-docs";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -19,7 +19,7 @@ export const POST = route(async (req: Request, ctx: Ctx) => {
 
 export const DELETE = route(async (req: Request, ctx: Ctx) => {
   const user = await requireRole("OWNER");
-  const { id } = await req.json();
+  const { id } = await body(req);
   await removeAnnex(user, (await ctx.params).id, id);
   return Response.json({ ok: true });
 });

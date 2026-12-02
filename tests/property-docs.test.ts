@@ -167,9 +167,29 @@ test("supprimer une annexe : le bail créé ensuite n'en hérite plus, l'objet R
   const { id } = await addAnnex(actor, lease.propertyId, { title: "Notice", bytes: keep }, f.deps);
   const key = (await db.annex.findUniqueOrThrow({ where: { id } })).r2Key;
   as(owner);
+  // témoin : tant que l'annexe est rattachée au bien, finalizeLease la relit
+  const control = fakeDeps();
+  control.store.set(key, keep);
+  await finalizeLease(await viewOf(lease.id), control.deps);
+  expect(control.deps.getObject).toHaveBeenCalledWith(key);
+  await db.lease.update({ where: { id: lease.id }, data: { lockedAt: null, pdfKey: null } });
   expect((await deleteAnnex(json("DELETE", { id }), ctx(lease.propertyId))).status).toBe(200);
   expect(await db.annex.count({ where: { id } })).toBe(0);
   expect(f.store.has(key)).toBe(true);
   await finalizeLease(await viewOf(lease.id), f.deps);
   expect(f.deps.getObject).not.toHaveBeenCalledWith(key);
+});
+
+test("un corps vide ou null renvoie 422 sur les chambres et les annexes", async () => {
+  const a = await makeAccount("a");
+  const pid = await propertyOf(a.lease.id);
+  as(a.owner);
+  const raw = (method: string, b: string) => new Request("http://x/api", { method, body: b || undefined });
+  const units = await import("@/app/api/properties/[id]/units/route");
+  for (const m of ["null", ""]) {
+    expect((await deleteAnnex(raw("DELETE", m), ctx(pid))).status).toBe(422);
+    expect((await units.DELETE(raw("DELETE", m), ctx(pid))).status).toBe(422);
+    expect((await units.POST(raw("POST", m), ctx(pid))).status).toBe(422);
+    expect((await units.PATCH(raw("PATCH", m), ctx(pid))).status).toBe(422);
+  }
 });

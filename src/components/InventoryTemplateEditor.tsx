@@ -35,7 +35,11 @@ export default function InventoryTemplateEditor(props: Props) {
     const outRooms: Room[] = rooms.map((r) => ({ key: r.key || slugKey(r.title, taken), title: r.title.trim(), elements: lines(r.elements) }));
     setBusy(true);
     try {
-      if (props.mode === "rooms") return void (await props.onSave(outRooms));
+      const syncRooms = () => setRooms(outRooms.map((r) => ({ key: r.key, title: r.title, elements: r.elements.join("\n") })));
+      if (props.mode === "rooms") {
+        if (await props.onSave(outRooms)) syncRooms();
+        return;
+      }
       const furnitureKeys = new Set<string>();
       const known = new Map((full?.furniture ?? []).map((f) => [`${f.room} ; ${f.label}`, f.key]));
       const out = [];
@@ -48,7 +52,7 @@ export default function InventoryTemplateEditor(props: Props) {
         furnitureKeys.add(key);
         out.push({ key, room: room.trim(), label, mandatory: true });
       }
-      await props.onSave({ meters: lines(meters), keys: lines(keys), rooms: outRooms, furniture: out });
+      if (await props.onSave({ meters: lines(meters), keys: lines(keys), rooms: outRooms, furniture: out })) syncRooms();
     } finally {
       setBusy(false);
     }

@@ -93,7 +93,7 @@ export default function BienPage() {
           {OWNER_KEYS.map((k) => (
             <label key={k} className="field">
               <span>{OWNER_LABELS[k]}</span>
-              <input defaultValue={p.owner[k] ?? ""} maxLength={500} onBlur={(e) => e.target.value !== (p.owner[k] ?? "") && patch({ owner: { [k]: e.target.value } })} />
+              <input defaultValue={p.owner[k] ?? ""} maxLength={500} onBlur={(e) => e.target.value !== (p.owner[k] ?? "") && patch({ owner: { [k]: e.target.value } }, true)} />
             </label>
           ))}
         </div>
@@ -105,7 +105,7 @@ export default function BienPage() {
           {DESCRIPTION_KEYS.map((k) => (
             <label key={k} className="field">
               <span>{LABELS[k] ?? k}</span>
-              <input defaultValue={p.description[k] ?? ""} maxLength={500} onBlur={(e) => e.target.value !== (p.description[k] ?? "") && patch({ description: { [k]: e.target.value } })} />
+              <input defaultValue={p.description[k] ?? ""} maxLength={500} onBlur={(e) => e.target.value !== (p.description[k] ?? "") && patch({ description: { [k]: e.target.value } }, true)} />
             </label>
           ))}
         </div>
@@ -166,7 +166,7 @@ function UnitsCard({ p, base, send }: { p: Property; base: string; send: (url: s
             </label>
             <label className="field">
               <span>Description</span>
-              <input defaultValue={u.description} maxLength={500} onBlur={(e) => e.target.value !== u.description && send(`${base}/units`, "PATCH", { id: u.id, description: e.target.value })} />
+              <input defaultValue={u.description} maxLength={500} onBlur={(e) => e.target.value !== u.description && send(`${base}/units`, "PATCH", { id: u.id, description: e.target.value }, true)} />
             </label>
           </div>
           <details>

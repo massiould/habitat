@@ -19,3 +19,10 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
     }
   };
 }
+
+/** Corps JSON objet, sinon 422. */
+export async function body(req: Request): Promise<Record<string, unknown>> {
+  const b = await req.json().catch(() => null);
+  if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(422, "Requête invalide");
+  return b as Record<string, unknown>;
+}
