@@ -2,17 +2,16 @@ import { createHash, randomInt } from "node:crypto";
 import type { User } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./http";
-import { hashPassword } from "./auth";
+import { EMAIL_RE, hashPassword } from "./auth";
 import { sendMail } from "./mail";
 import { renderEmail } from "./email-template";
-import { getLease } from "./lease/store";
+import { getLease, isLegacyLease } from "./lease/store";
 import { leaseIdsOf } from "./access";
 import { invalidateSignatures } from "./signing";
 
 const CODE_TTL_MS = 15 * 60 * 1000;
 const RESEND_MS = 30 * 1000;
 const MAX_ATTEMPTS = 5;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const hashCode = (userId: string, code: string) => createHash("sha256").update(`${userId}:${code}`).digest("hex");
 
@@ -55,14 +54,21 @@ export async function verifyEmailCode(user: User, rawCode: unknown): Promise<str
     where: { id: user.id },
     data: { email, emailVerifiedAt: new Date(), emailCodeHash: null, emailCodeFor: null, emailCodeExpires: null, emailCodeAttempts: 0 },
   });
-  // l'email vérifié devient l'email du locataire dans le bail
+  // l'email vérifié devient l'email du locataire dans chaque bail non signé
   if (user.role === "TENANT") {
     for (const id of await leaseIdsOf(user)) {
       const lease = await getLease(user, id);
-      if (!lease.lockedAt && (lease.tenant.tenantEmail ?? "").trim().toLowerCase() !== email) {
+      if (lease.lockedAt) continue;
+      if (isLegacyLease(lease)) {
+        // bail repris : ses champs locataire restent dans Lease.tenantFields
+        if ((lease.tenant.tenantEmail ?? "").trim().toLowerCase() === email) continue;
         await db.lease.update({ where: { id: lease.id }, data: { tenantFields: { ...lease.tenant, tenantEmail: email } } });
-        await invalidateSignatures("LEASE", lease.id);
+      } else {
+        const mine = lease.tenants.find((t) => t.userId === user.id);
+        if (!mine || (mine.fields.tenantEmail ?? "").trim().toLowerCase() === email) continue;
+        await db.leaseTenant.update({ where: { leaseId_userId: { leaseId: lease.id, userId: user.id } }, data: { fields: { ...mine.fields, tenantEmail: email } } });
       }
+      await invalidateSignatures("LEASE", lease.id);
     }
   }
   return email;

@@ -129,7 +129,11 @@ export default function BienPage() {
       <AnnexesCard base={base} setMessage={setMessage} />
 
       <section className="card flex flex-col gap-3">
-        <h2 className="card-title">Baux</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="card-title">Baux</h2>
+          {p.rentalMode === "ENTIER" && <NewLeaseButton base={base} setMessage={setMessage} />}
+        </div>
+        {p.rentalMode === "CHAMBRES" && <NewLeaseButton base={base} setMessage={setMessage} units={p.units} />}
         {p.leases.length === 0 && <p className="text-sm muted">Aucun bail pour ce bien.</p>}
         <ul className="flex flex-col gap-2">
           {p.leases.map((l) => (
@@ -147,6 +151,42 @@ export default function BienPage() {
         </ul>
       </section>
     </AppShell>
+  );
+}
+
+/** Crée un bail sur le bien (en mode CHAMBRES, pour la chambre choisie) puis ouvre son tableau de bord. */
+function NewLeaseButton({ base, setMessage, units }: { base: string; setMessage: (m: { ok: boolean; text: string } | null) => void; units?: Unit[] }) {
+  const [unitId, setUnitId] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setMessage(null);
+    setBusy(true);
+    try {
+      const r = await fetch(`${base}/leases`, { method: "POST", headers: json, body: JSON.stringify(units ? { unitId } : {}) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) return setMessage({ ok: false, text: d?.error ?? "Création impossible." });
+      window.location.href = `/admin?bail=${encodeURIComponent(d.id)}`;
+    } catch {
+      setMessage({ ok: false, text: "Création impossible. Réessayez." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!units) return <button className="btn-primary" disabled={busy} onClick={create}>Nouveau bail</button>;
+  if (units.length === 0) return <p className="text-sm muted">Ajoutez d&apos;abord une chambre pour créer un bail.</p>;
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="field min-w-0 flex-1">
+        <span>Chambre du nouveau bail</span>
+        <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+          <option value="">Choisir une chambre…</option>
+          {units.map((u) => (
+            <option key={u.id} value={u.id}>{u.label}</option>
+          ))}
+        </select>
+      </label>
+      <button className="btn-primary" disabled={busy || !unitId} onClick={create}>Nouveau bail</button>
+    </div>
   );
 }
 

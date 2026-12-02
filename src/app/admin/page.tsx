@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import AppShell, { StatTile } from "@/components/AppShell";
 import SignaturePad from "@/components/SignaturePad";
 import ReceiptsPanel from "@/components/ReceiptsPanel";
@@ -14,7 +14,6 @@ type LeaseData = {
   missing: { OWNER: string[]; TENANT: string[] };
   fieldDefs: { key: string; filledBy: "OWNER" | "TENANT"; required: boolean }[];
   myInitials: boolean;
-  tenantAccount: { username: string; email: string | null; emailVerified: boolean; ownPassword: boolean } | null;
   signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
 };
 type InvSummary = { locked: boolean; hasPdf: boolean; photos: number; signatures: { role: string }[] } | null;
@@ -24,7 +23,6 @@ export default function AdminPage() {
   const [lease, setLease] = useState<LeaseData | null>(null);
   const [multi, setMulti] = useState(false);
   const [inv, setInv] = useState<InvSummary>(null);
-  const [access, setAccess] = useState<{ username: string; password: string } | null>(null);
   const [showConditions, setShowConditions] = useState(false);
 
   const load = useCallback(async () => {
@@ -40,12 +38,6 @@ export default function AdminPage() {
     load();
   }, [load]);
 
-  async function createAccess() {
-    if (!confirm("Créer un nouvel accès locataire ? L'ancien mot de passe ne fonctionnera plus.")) return;
-    const r = await fetch(withLease("/api/tenant-access", leaseId), { method: "POST" });
-    if (r.ok) setAccess(await r.json());
-  }
-
   async function saveCondition(k: string, v: string) {
     if (!lease || lease.conditions[k] === v) return;
     await fetch(withLease("/api/lease/conditions", leaseId), { method: "PATCH", body: JSON.stringify({ [k]: v }) });
@@ -55,7 +47,6 @@ export default function AdminPage() {
   if (multi) return <LeaseChooser />;
   if (!lease) return <Loading />;
   const signed = (r: string) => lease.signatures.some((s) => s.role === r);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
   const ownerDone = lease.missing.OWNER.length === 0;
   const tenantDone = lease.missing.TENANT.length === 0;
   const req = (r: "OWNER" | "TENANT") => lease.fieldDefs.filter((f) => f.filledBy === r && f.required).length;
@@ -133,46 +124,7 @@ export default function AdminPage() {
 
       {lease.locked && <ReceiptsPanel role="OWNER" />}
 
-      <section className="card flex flex-col gap-3">
-        <h2 className="card-title">Accès du locataire</h2>
-        {access ? (
-          <div className="notice notice-info flex flex-col gap-1.5">
-            <p className="font-medium">À transmettre au locataire (affiché une seule fois)</p>
-            <p>Lien : <b>{origin}/login</b></p>
-            <p>Identifiant : <b>{access.username}</b></p>
-            <p>Mot de passe : <b className="font-mono">{access.password}</b></p>
-            <button
-              className="btn mt-2 self-start"
-              onClick={() => navigator.clipboard?.writeText(`Lien : ${origin}/login\nIdentifiant : ${access.username}\nMot de passe : ${access.password}`)}
-            >
-              Copier
-            </button>
-          </div>
-        ) : (
-          <>
-            {lease.tenantAccount ? (
-              <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
-                <div><p className="muted">Identifiant provisoire</p><p className="font-medium">{lease.tenantAccount.username}</p></div>
-                <div>
-                  <p className="muted">Email</p>
-                  <p className="font-medium">{lease.tenantAccount.emailVerified ? <>{lease.tenantAccount.email} <span className="badge badge-ok">Vérifié</span></> : <span className="badge badge-wait">Pas encore vérifié</span>}</p>
-                </div>
-                <div>
-                  <p className="muted">Mot de passe</p>
-                  <p className="font-medium">{lease.tenantAccount.ownPassword ? <span className="badge badge-ok">Personnel</span> : <span className="badge badge-wait">Provisoire</span>}</p>
-                </div>
-              </div>
-            ) : (
-              <p className="text-sm muted">Aucun accès locataire pour l&apos;instant.</p>
-            )}
-            <p className="text-sm muted">
-              À sa première connexion avec le mot de passe provisoire, le locataire confirme son email par un code puis choisit son propre mot de passe.
-              Créer un nouvel accès remplace l&apos;actuel : ses identifiants ne fonctionneront plus.
-            </p>
-            <button className="btn self-start" onClick={createAccess}>Créer un nouvel accès</button>
-          </>
-        )}
-      </section>
+      <TenantsCard leaseId={leaseId} locked={lease.locked} onChange={load} />
 
       <section className="card flex flex-col gap-4">
         <button className="flex items-center justify-between text-left" onClick={() => setShowConditions((s) => !s)}>
@@ -194,6 +146,135 @@ export default function AdminPage() {
         )}
       </section>
     </AppShell>
+  );
+}
+
+type Tenant = { userId: string | null; name: string; email: string; emailVerified: boolean; ownPassword: boolean };
+type Credentials = { name: string; username: string; password: string };
+
+/** Locataires du bail : liste, état du compte et, avant signature, invitation, nouveau mot de passe, retrait. */
+function TenantsCard({ leaseId, locked, onChange }: { leaseId: string | null; locked: boolean; onChange: () => void }) {
+  const [tenants, setTenants] = useState<Tenant[] | null>(null);
+  const [creds, setCreds] = useState<Credentials | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+
+  const load = useCallback(async () => {
+    const r = await fetch(withLease("/api/lease/tenants", leaseId), { cache: "no-store" });
+    if (r.ok) setTenants((await r.json()).tenants);
+  }, [leaseId]);
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
+
+  /** Appel d'API ; renvoie la réponse JSON si elle a réussi, sinon affiche l'erreur. */
+  async function call(url: string, method: string, body: unknown) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await fetch(withLease(url, leaseId), { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setNotice({ ok: false, text: d.error ?? "Opération impossible." });
+        return null;
+      }
+      await load();
+      onChange();
+      return d;
+    } catch {
+      setNotice({ ok: false, text: "Opération impossible. Réessayez." });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function invite(e: FormEvent) {
+    e.preventDefault();
+    const d = await call("/api/lease/tenants", "POST", { fullName: name, email });
+    if (!d) return;
+    const who = name.trim();
+    setName("");
+    setEmail("");
+    if (d.existing) {
+      setCreds(null);
+      setNotice({ ok: true, text: `${who} a déjà un compte : il retrouve ce bail en se connectant avec ses identifiants habituels.` });
+    } else setCreds({ name: who, username: d.username, password: d.password });
+  }
+
+  async function reset(t: Tenant) {
+    if (!confirm(`Créer un nouveau mot de passe provisoire pour ${t.name} ? L'actuel ne fonctionnera plus.`)) return;
+    const d = await call("/api/lease/tenants/reset", "POST", { userId: t.userId });
+    if (d) setCreds({ name: t.name, username: d.username, password: d.password });
+  }
+
+  async function remove(t: Tenant) {
+    if (!confirm(`Retirer ${t.name} de ce bail ? Les signatures déjà posées seront effacées.`)) return;
+    if (await call("/api/lease/tenants", "DELETE", { userId: t.userId })) setCreds(null);
+  }
+
+  return (
+    <section className="card flex flex-col gap-3">
+      <h2 className="card-title">Locataires</h2>
+      {notice && <p className={`notice ${notice.ok ? "notice-ok" : "notice-warn"}`} role="status">{notice.text}</p>}
+      {creds && (
+        <div className="notice notice-info flex flex-col gap-1.5">
+          <p className="font-medium">À transmettre à {creds.name} (affiché une seule fois)</p>
+          <p>Lien : <b>{origin}/login</b></p>
+          <p>Identifiant : <b>{creds.username}</b></p>
+          <p>Mot de passe : <b className="font-mono">{creds.password}</b></p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className="btn" onClick={() => navigator.clipboard?.writeText(`Lien : ${origin}/login\nIdentifiant : ${creds.username}\nMot de passe : ${creds.password}`)}>
+              Copier
+            </button>
+            <button className="btn" onClick={() => setCreds(null)}>Masquer</button>
+          </div>
+        </div>
+      )}
+      {tenants && tenants.length === 0 && <p className="text-sm muted">Aucun locataire pour l&apos;instant.</p>}
+      <ul className="flex flex-col gap-3">
+        {tenants?.map((t) => (
+          <li key={t.userId ?? t.name} className="flex flex-col gap-2 rounded-md border p-3" style={{ borderColor: "var(--line)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 truncate font-medium">{t.name || "Locataire"}</span>
+              <span className="flex flex-wrap gap-1.5">
+                {t.emailVerified ? <span className="badge badge-ok">Email vérifié</span> : <span className="badge badge-wait">Email non vérifié</span>}
+                {t.ownPassword ? <span className="badge badge-ok">Mot de passe choisi</span> : <span className="badge badge-wait">Mot de passe provisoire</span>}
+              </span>
+            </div>
+            {t.email && <p className="text-sm muted break-all">{t.email}</p>}
+            {!locked && t.userId && (
+              <div className="flex flex-wrap gap-2">
+                <button className="btn py-2 text-sm" disabled={busy} onClick={() => reset(t)}>Nouveau mot de passe</button>
+                <button className="btn py-2 text-sm" disabled={busy} onClick={() => remove(t)}>Retirer</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!locked && (
+        <form className="flex flex-col gap-3" onSubmit={invite}>
+          <p className="text-sm muted">
+            Inviter un locataire crée son accès ; s&apos;il a déjà un compte avec cette adresse vérifiée, ce bail y est simplement ajouté.
+            À sa première connexion, il confirme son email par un code puis choisit son mot de passe.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="field">
+              <span>Nom et prénom</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Ex. Madame Camille EXEMPLE" />
+            </label>
+            <label className="field">
+              <span>Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="off" />
+            </label>
+          </div>
+          <button className="btn-primary self-start" disabled={busy || !name.trim() || !email.trim()}>Inviter</button>
+        </form>
+      )}
+    </section>
   );
 }
 

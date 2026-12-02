@@ -4,6 +4,9 @@ import { HttpError } from "../http";
 import { leaseIdsOf, type Actor } from "../access";
 import type { LeaseConditions } from "./template";
 
+/** Un locataire du bail : son compte, son nom et les champs qu'il a saisis. */
+export type TenantParty = { userId: string | null; name: string; fields: Record<string, string>; position: number };
+
 export type LeaseView = Lease & {
   c: LeaseConditions;
   owner: Record<string, string>;
@@ -11,7 +14,29 @@ export type LeaseView = Lease & {
   propertyId: string;
   accountId: string;
   fields: Record<string, string>;
+  /** locataires, triés par position (bail repris : un seul, avec Lease.tenantFields) */
+  tenants: TenantParty[];
 };
+
+/** Bail repris de l'existant : ses champs locataire sont dans Lease.tenantFields. */
+export const isLegacyLease = (l: Pick<Lease, "tenantFields">) => Object.keys((l.tenantFields ?? {}) as object).length > 0;
+
+/** Vue d'un bail lu en base, sans contrôle d'accès (réservé aux appelants qui l'ont déjà fait). */
+export async function loadLeaseView(id: string): Promise<LeaseView> {
+  const l = await db.lease.findUnique({
+    where: { id },
+    include: { property: { select: { accountId: true } }, tenants: { orderBy: [{ position: "asc" }, { userId: "asc" }] } },
+  });
+  if (!l) throw new HttpError(404, "Aucun bail");
+  const { property, tenants: rows, ...lease } = l;
+  const owner = (l.ownerFields ?? {}) as Record<string, string>;
+  const tenant = (l.tenantFields ?? {}) as Record<string, string>;
+  const c = l.conditions as LeaseConditions;
+  const tenants: TenantParty[] = isLegacyLease(l)
+    ? [{ userId: rows.length === 1 ? rows[0].userId : null, name: c.tenantName ?? "", fields: tenant, position: rows[0]?.position ?? 0 }]
+    : rows.map((r) => ({ userId: r.userId, name: r.fullName, fields: (r.fields ?? {}) as Record<string, string>, position: r.position }));
+  return { ...lease, c, owner, tenant, accountId: property.accountId, fields: { ...owner, ...tenant }, tenants };
+}
 
 /** Bail accessible à la personne : filtré par son compte (bailleur) ou son rattachement (locataire). */
 export async function getLease(actor: Actor, leaseId?: string): Promise<LeaseView> {
@@ -23,12 +48,7 @@ export async function getLease(actor: Actor, leaseId?: string): Promise<LeaseVie
   } else if (ids.length === 0) throw new HttpError(404, "Aucun bail");
   else if (ids.length > 1) throw new HttpError(409, "Plusieurs baux : précisez lequel");
   else id = ids[0];
-  const l = await db.lease.findUnique({ where: { id }, include: { property: { select: { accountId: true } } } });
-  if (!l) throw new HttpError(404, "Aucun bail");
-  const { property, ...lease } = l;
-  const owner = (l.ownerFields ?? {}) as Record<string, string>;
-  const tenant = (l.tenantFields ?? {}) as Record<string, string>;
-  return { ...lease, c: l.conditions as LeaseConditions, owner, tenant, accountId: property.accountId, fields: { ...owner, ...tenant } };
+  return loadLeaseView(id);
 }
 
 export const leaseContent = (l: LeaseView) => ({ conditions: l.c, ownerFields: l.owner, tenantFields: l.tenant });

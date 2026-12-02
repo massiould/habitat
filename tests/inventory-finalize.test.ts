@@ -19,7 +19,7 @@ vi.mock("@/lib/inventory/finalize", async (orig) => {
 });
 
 import { POST as sign } from "@/app/api/inventory/sign/route";
-import { ensureOwner, createTenantAccess } from "@/lib/auth";
+import { ensureOwner, inviteTenant } from "@/lib/auth";
 import { renderInventoryPdf } from "@/lib/inventory/pdf";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -35,7 +35,7 @@ beforeEach(async () => {
   invId = inv.id;
   await db.inventory.update({ where: { id: invId }, data: { values: { ...(inv.values as object), "ident.datetime": "2026-11-28T09:00", "sign.entree.place": "Toulouse" } } });
   await ensureOwner();
-  tenantPw = (await createTenantAccess(await viewOf((await db.inventory.findFirstOrThrow()).leaseId))).password;
+  tenantPw = (await inviteTenant(await viewOf(inv.leaseId), { fullName: example.conditions.tenantName, email: "loc@x.fr" })).password!;
   await db.user.updateMany({ data: { initialsPng: PNG, emailVerifiedAt: new Date(), mustChangePassword: false } });
   const o = await db.user.findFirstOrThrow({ where: { role: "OWNER" } });
   session.userId = o.id;

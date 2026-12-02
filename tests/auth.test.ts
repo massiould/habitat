@@ -6,7 +6,7 @@ const { session } = vi.hoisted(() => ({ session: {} as { userId?: string; role?:
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 
 import { makeAccount, viewOf } from "./fixtures";
-import { createTenantAccess, ensureOwner, hashPassword, requireRole, verifyCredentials } from "@/lib/auth";
+import { ensureOwner, hashPassword, inviteTenant, requireRole, resetTenantPassword, verifyCredentials } from "@/lib/auth";
 
 beforeEach(async () => {
   await resetDb();
@@ -29,24 +29,27 @@ describe("verifyCredentials", () => {
   });
 });
 
-describe("createTenantAccess", () => {
-  test("replaces the previous tenant", async () => {
-    const { lease } = await makeAccount("Z");
-    const a = await createTenantAccess(await viewOf(lease.id));
-    const b = await createTenantAccess(await viewOf(lease.id));
-    expect(await db.user.count({ where: { role: "TENANT" } })).toBe(1);
+describe("inviteTenant / resetTenantPassword", () => {
+  test("an invitation keeps the current tenant; a reset replaces only the password", async () => {
+    const { lease, tenant } = await makeAccount("Z");
+    const a = await inviteTenant(await viewOf(lease.id), { fullName: "Alice Martin", email: "alice@exemple.test" });
+    expect(await db.user.count({ where: { role: "TENANT" } })).toBe(2);
+    expect(await db.user.findUnique({ where: { id: tenant.id } })).not.toBeNull();
     expect(a.password).toHaveLength(12);
-    expect(b.username).toMatch(/^locataire-\d{4}$/);
-    expect(await verifyCredentials(a.username, a.password)).toBeNull();
+    expect(a.username).toMatch(/^locataire-\d{4}$/);
+    const b = await resetTenantPassword(await viewOf(lease.id), a.userId);
+    expect(b.username).toBe(a.username);
+    expect(await verifyCredentials(a.username!, a.password!)).toBeNull();
     expect(await verifyCredentials(b.username, b.password)).not.toBeNull();
+    expect(await db.user.count({ where: { role: "TENANT" } })).toBe(2);
   });
 });
 
 describe("requireRole", () => {
   test("throws 403 for a tenant on owner routes, 401 without session", async () => {
     const { lease } = await makeAccount("Z");
-    const t = await createTenantAccess(await viewOf(lease.id));
-    const u = await verifyCredentials(t.username, t.password);
+    const t = await inviteTenant(await viewOf(lease.id), { fullName: "Alice Martin", email: "alice@exemple.test" });
+    const u = await verifyCredentials(t.username!, t.password!);
     await expect(requireRole("OWNER")).rejects.toMatchObject({ status: 401 });
     session.userId = u!.id;
     session.role = "TENANT";

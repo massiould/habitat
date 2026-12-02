@@ -3,7 +3,7 @@ import type { Prisma, Property, Unit } from "@prisma/client";
 import { accountIdsOf, type Actor } from "./access";
 import { db } from "./db";
 import { HttpError } from "./http";
-import { DESCRIPTION_KEYS, OWNER_KEYS, type DescriptionKey, type PropertyOwner } from "./property";
+import { DESCRIPTION_KEYS, OWNER_KEYS, inventoryStructureFor, type DescriptionKey, type PropertyOwner } from "./property";
 
 const MAX_VALUE = 500;
 
@@ -143,4 +143,45 @@ export async function removeUnit(actor: Actor, propertyId: string, unitId: unkno
   const u = await unitOf(actor, propertyId, unitId);
   if (await db.lease.count({ where: { unitId: u.id } })) throw new HttpError(409, "La chambre a déjà un bail");
   await db.unit.delete({ where: { id: u.id } });
+}
+
+/** Champs de conditions vides d'un nouveau bail (à remplir par le bailleur). */
+const EMPTY_TERMS = ["tenantName", "rent", "rentWords", "charges", "total", "deposit", "depositWords", "irlQuarter", "irlValue", "irlPublished"] as const;
+
+/**
+ * Crée un bail sur un bien : conditions et identité du bailleur reprises du bien, état des lieux d'entrée
+ * selon le modèle du bien (et les pièces de la chambre en mode CHAMBRES).
+ */
+export async function createLease(actor: Actor, propertyId: string, unitId: unknown): Promise<{ id: string }> {
+  const p = await getProperty(actor, propertyId);
+  let unit: Unit | null = null;
+  if (p.rentalMode === "CHAMBRES") {
+    unit = typeof unitId === "string" ? (p.units.find((u) => u.id === unitId) ?? null) : null;
+    if (!unit) throw new HttpError(422, "Choisissez une chambre de ce bien");
+  } else if (unitId !== undefined && unitId !== null) throw new HttpError(422, "Ce bien se loue en entier : pas de chambre");
+  const owner = (p.owner ?? {}) as Partial<PropertyOwner>;
+  const description = (p.description ?? {}) as Partial<Record<DescriptionKey, string>>;
+  const summary = description.dwellingSummary ?? "";
+  const conditions = {
+    ...description,
+    ...(unit ? { dwellingSummary: summary ? `${unit.label} — ${summary}` : unit.label } : {}),
+    ownerName: owner.ownerName ?? "",
+    ownerBirth: owner.ownerBirth ?? "",
+    ownerCity: owner.ownerCity ?? "",
+    ...Object.fromEntries(EMPTY_TERMS.map((k) => [k, ""])),
+    tenantAddressInPlace: description.address ?? "",
+  };
+  const ownerFields = {
+    ownerStreet: owner.ownerStreet ?? "",
+    ownerEmail: owner.ownerEmail ?? "",
+    ownerPhone: owner.ownerPhone ?? "",
+    iban: owner.iban ?? "",
+  };
+  const structure = inventoryStructureFor(p, unit);
+  const lease = await db.$transaction(async (tx) => {
+    const l = await tx.lease.create({ data: { propertyId: p.id, unitId: unit?.id ?? null, type: p.defaultLeaseType, conditions, ownerFields } });
+    await tx.inventory.create({ data: { leaseId: l.id, structure, values: { "ident.type": "Entrée" } } });
+    return l;
+  });
+  return { id: lease.id };
 }

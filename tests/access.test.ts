@@ -25,7 +25,7 @@ vi.mock("@/lib/r2", () => ({
 import { GET as receiptDownload } from "@/app/api/receipts/[id]/download/route";
 import { POST as receiptEmail } from "@/app/api/receipts/[id]/email/route";
 import { GET as receiptsList } from "@/app/api/receipts/route";
-import { POST as tenantAccess } from "@/app/api/tenant-access/route";
+import { POST as tenantReset } from "@/app/api/lease/tenants/reset/route";
 import { GET as photoGet } from "@/app/api/photos/[id]/route";
 import { POST as photoPresign } from "@/app/api/photos/presign/route";
 import { POST as photoRegister } from "@/app/api/photos/route";
@@ -118,23 +118,24 @@ test("quittances : accès refusé à celles d'un autre compte", async () => {
   expect(listB.receipts.map((r: { id: string }) => r.id)).toEqual([rb.id]);
 });
 
-test("accès locataire : bail signé non remplaçable, autre bail intact", async () => {
+test("accès locataire : bail signé non remplaçable, rien n'est supprimé", async () => {
   const a = await makeAccount("A");
   const b = await makeAccount("B");
   as(a.owner);
+  const reset = (userId: string) => tenantReset(new Request("http://x", { method: "POST", body: JSON.stringify({ userId }) }));
   await db.lease.update({ where: { id: a.lease.id }, data: { lockedAt: new Date() } });
-  expect((await tenantAccess(new Request("http://x"))).status).toBe(409);
+  expect((await reset(a.tenant.id)).status).toBe(409);
   expect(await db.user.findUnique({ where: { id: b.tenant.id } })).not.toBeNull();
   expect(await db.user.findUnique({ where: { id: a.tenant.id } })).not.toBeNull();
 
   await db.lease.update({ where: { id: a.lease.id }, data: { lockedAt: null } });
-  const res = await tenantAccess(new Request("http://x"));
+  expect((await reset(b.tenant.id)).status).toBe(404);
+  const res = await reset(a.tenant.id);
   expect(res.status).toBe(200);
   const { username } = await res.json();
-  const created = await db.user.findUniqueOrThrow({ where: { username } });
-  expect(await db.leaseTenant.findUnique({ where: { leaseId_userId: { leaseId: a.lease.id, userId: created.id } } })).not.toBeNull();
-  expect(await db.user.findUnique({ where: { id: a.tenant.id } })).toBeNull();
-  expect(await db.user.findUnique({ where: { id: b.tenant.id } })).not.toBeNull();
+  expect(username).toBe(a.tenant.username);
+  expect(await db.leaseTenant.findUnique({ where: { leaseId_userId: { leaseId: a.lease.id, userId: a.tenant.id } } })).not.toBeNull();
+  expect((await db.user.findUniqueOrThrow({ where: { id: b.tenant.id } })).passwordHash).toBe(b.tenant.passwordHash);
 });
 
 test("initiales : seulement celles des parties du bail", async () => {

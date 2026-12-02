@@ -5,8 +5,7 @@ import bcrypt from "bcryptjs";
 import { session } from "./session-state";
 import example from "../private/seed.example.json";
 import { LEGACY_ACCOUNT_ID } from "@/lib/access";
-import type { LeaseView } from "@/lib/lease/store";
-import type { LeaseConditions } from "@/lib/lease/template";
+import { loadLeaseView, type LeaseView } from "@/lib/lease/store";
 import { INVENTORY_STRUCTURE, initialValues } from "@/lib/inventory/template";
 
 export { session };
@@ -38,12 +37,7 @@ export async function makeAccount(
 }
 
 /** Vue d'un bail lue directement en base (pour appeler les fonctions qui reçoivent une LeaseView). */
-export async function viewOf(leaseId: string): Promise<LeaseView> {
-  const { property, ...l } = await db.lease.findUniqueOrThrow({ where: { id: leaseId }, include: { property: true } });
-  const owner = (l.ownerFields ?? {}) as Record<string, string>;
-  const tenant = (l.tenantFields ?? {}) as Record<string, string>;
-  return { ...l, c: l.conditions as LeaseConditions, owner, tenant, accountId: property.accountId, fields: { ...owner, ...tenant } };
-}
+export const viewOf = (leaseId: string): Promise<LeaseView> => loadLeaseView(leaseId);
 
 /** Rattache un locataire à un bail. */
 export async function linkTenant(leaseId: string, userId: string) {

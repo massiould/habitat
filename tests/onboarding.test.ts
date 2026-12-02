@@ -22,7 +22,7 @@ import { GET as me } from "@/app/api/me/route";
 import { POST as saveInitials } from "@/app/api/me/initials/route";
 import { GET as getLease } from "@/app/api/lease/route";
 import { POST as signLease } from "@/app/api/lease/sign/route";
-import { createTenantAccess, ensureOwner } from "@/lib/auth";
+import { ensureOwner, inviteTenant } from "@/lib/auth";
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const post = (fn: (r: Request) => Promise<Response>, body: unknown) => fn(new Request("http://x", { method: "POST", body: JSON.stringify(body), headers: { "x-forwarded-for": "1.1.1.1" } }));
@@ -37,7 +37,8 @@ beforeEach(async () => {
   fin.calls.length = 0;
   leaseId = (await seed(example)).id;
   await ensureOwner();
-  tmp = await createTenantAccess(await viewOf(leaseId));
+  const t = await inviteTenant(await viewOf(leaseId), { fullName: example.conditions.tenantName, email: "invite@x.fr" });
+  tmp = { username: t.username!, password: t.password! };
 });
 
 async function loginAsTenant(password = tmp.password) {
@@ -71,8 +72,27 @@ test("email code: wrong code refused, 5 attempts max, right code verifies and fi
   const u = await db.user.findFirstOrThrow({ where: { role: "TENANT" } });
   expect(u.email).toBe("loc@x.fr");
   expect(u.emailVerifiedAt).not.toBeNull();
+  // nouveau bail : l'email va dans les champs du locataire, pas dans Lease.tenantFields
+  const lt = await db.leaseTenant.findFirstOrThrow({ where: { leaseId, userId: u.id } });
+  expect((lt.fields as Record<string, string>).tenantEmail).toBe("loc@x.fr");
   const l = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
-  expect((l.tenantFields as Record<string, string>).tenantEmail).toBe("loc@x.fr");
+  expect(l.tenantFields).toEqual({});
+});
+
+test("bail repris non signé : l'email vérifié va dans Lease.tenantFields ; bail signé inchangé", async () => {
+  await db.lease.update({ where: { id: leaseId }, data: { tenantFields: { tenantEmail: "ancien@x.fr", tenantPhone: "1" } } });
+  await loginAsTenant();
+  await post(sendCode, { email: "loc@x.fr" });
+  expect((await post(verifyCode, { code: codeFromMail() })).status).toBe(200);
+  const l = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
+  expect(l.tenantFields).toEqual({ tenantEmail: "loc@x.fr", tenantPhone: "1" });
+  expect(((await db.leaseTenant.findFirstOrThrow({ where: { leaseId } })).fields as Record<string, string>).tenantEmail).toBe("invite@x.fr");
+
+  await db.lease.update({ where: { id: leaseId }, data: { lockedAt: new Date(), tenantFields: { tenantEmail: "ancien@x.fr" } } });
+  await db.user.updateMany({ where: { role: "TENANT" }, data: { emailCodeSentAt: null } });
+  await post(sendCode, { email: "autre@x.fr" });
+  expect((await post(verifyCode, { code: codeFromMail() })).status).toBe(200);
+  expect((await db.lease.findUniqueOrThrow({ where: { id: leaseId } })).tenantFields).toEqual({ tenantEmail: "ancien@x.fr" });
 });
 
 test("too many wrong codes invalidate the code", async () => {

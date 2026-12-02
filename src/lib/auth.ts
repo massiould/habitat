@@ -1,11 +1,11 @@
 import bcrypt from "bcryptjs";
 import { randomInt } from "node:crypto";
-import type { Role, User } from "@prisma/client";
+import type { Prisma, Role, User } from "@prisma/client";
 import { db } from "./db";
 import { getSession } from "./session";
 import { HttpError } from "./http";
 import { LEGACY_ACCOUNT_ID } from "./access";
-import type { LeaseView } from "./lease/store";
+import { isLegacyLease, type LeaseView } from "./lease/store";
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 10);
 
@@ -93,20 +93,123 @@ export function checkInitialsImage(png: unknown): string {
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-export async function createTenantAccess(lease: LeaseView): Promise<{ username: string; password: string }> {
-  if (lease.lockedAt) throw new HttpError(409, "Le bail est signé : l'accès locataire ne peut plus être remplacé");
-  const username = `locataire-${String(randomInt(0, 10000)).padStart(4, "0")}`;
-  const password = Array.from({ length: 12 }, () => ALPHABET[randomInt(0, ALPHABET.length)]).join("");
-  const passwordHash = await hashPassword(password);
-  await db.$transaction(async (tx) => {
-    const old = (await tx.leaseTenant.findMany({ where: { leaseId: lease.id }, select: { userId: true } })).map((r) => r.userId);
-    await tx.leaseTenant.deleteMany({ where: { leaseId: lease.id } });
-    // un compte n'est supprimé que s'il n'est rattaché à aucun autre bail
-    await tx.user.deleteMany({ where: { id: { in: old }, role: "TENANT", leaseTenancies: { none: {} } } });
-    const user = await tx.user.create({ data: { username, passwordHash, role: "TENANT", mustChangePassword: true } });
-    await tx.leaseTenant.create({ data: { leaseId: lease.id, userId: user.id } });
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MAX_USERNAME_DRAWS = 20;
+
+type Tx = Prisma.TransactionClient;
+
+const newPassword = () => Array.from({ length: 12 }, () => ALPHABET[randomInt(0, ALPHABET.length)]).join("");
+
+/** Identifiant « locataire-XXXX » libre (nouveau tirage en cas de collision). */
+async function freeUsername(tx: Tx): Promise<string> {
+  for (let i = 0; i < MAX_USERNAME_DRAWS; i++) {
+    const username = `locataire-${String(randomInt(0, 10000)).padStart(4, "0")}`;
+    if (!(await tx.user.findUnique({ where: { username }, select: { id: true } }))) return username;
+  }
+  throw new HttpError(500, "Aucun identifiant libre : réessayez");
+}
+
+/** Noms dans l'ordre : « A », « A et B », « A, B et C ». */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}`;
+}
+
+/** Verrouille la liste des locataires du bail et renvoie le bail relu (409 s'il est signé). */
+async function lockTenants(tx: Tx, leaseId: string, message: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`tenants:${leaseId}`}))`;
+  const l = await tx.lease.findUniqueOrThrow({
+    where: { id: leaseId },
+    include: { property: { select: { rentalMode: true } }, tenants: { include: { user: true }, orderBy: [{ position: "asc" }, { userId: "asc" }] } },
   });
-  return { username, password };
+  if (l.lockedAt) throw new HttpError(409, message);
+  return l;
+}
+
+/**
+ * Recalcule conditions.tenantName d'après les locataires et efface les signatures du bail.
+ * Un rattachement sans nom (antérieur à l'étape 2) prend d'abord le nom actuel du bail.
+ */
+async function syncTenants(tx: Tx, leaseId: string): Promise<void> {
+  const l = await tx.lease.findUniqueOrThrow({ where: { id: leaseId }, select: { conditions: true } });
+  const c = (l.conditions ?? {}) as Record<string, unknown>;
+  const rows = await tx.leaseTenant.findMany({ where: { leaseId }, orderBy: [{ position: "asc" }, { userId: "asc" }] });
+  const blank = rows.filter((r) => !r.fullName.trim());
+  const current = typeof c.tenantName === "string" ? c.tenantName.trim() : "";
+  if (blank.length === 1 && current && rows.length > 1) {
+    await tx.leaseTenant.update({ where: { leaseId_userId: { leaseId, userId: blank[0].userId } }, data: { fullName: current } });
+    blank[0].fullName = current;
+  }
+  const names = rows.map((r) => r.fullName.trim()).filter(Boolean);
+  if (names.length || rows.length === 0) await tx.lease.update({ where: { id: leaseId }, data: { conditions: { ...c, tenantName: joinNames(names) } } });
+  await tx.signature.deleteMany({ where: { docType: "LEASE", docId: leaseId, phase: null } });
+}
+
+export type Invitation = { userId: string; username: string | null; password: string | null; existing: boolean };
+
+/**
+ * Invite un locataire sur le bail. Un locataire actif dont l'email est vérifié est rattaché tel quel ;
+ * sinon un compte est créé avec un mot de passe provisoire. Aucun locataire existant n'est supprimé.
+ */
+export async function inviteTenant(lease: Pick<LeaseView, "id">, input: { fullName: unknown; email: unknown }): Promise<Invitation> {
+  const fullName = typeof input?.fullName === "string" ? input.fullName.trim() : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!fullName || fullName.length > 120) throw new HttpError(422, "Indiquez le nom du locataire (120 caractères au plus)");
+  if (!EMAIL_RE.test(email) || email.length > 200) throw new HttpError(422, "Adresse email invalide");
+  const password = newPassword();
+  const passwordHash = await hashPassword(password);
+  return db.$transaction(async (tx) => {
+    const l = await lockTenants(tx, lease.id, "Le bail est signé : la liste des locataires ne change plus");
+    if ((l.property.rentalMode === "CHAMBRES" || l.unitId) && l.tenants.length > 0) throw new HttpError(409, "Une chambre se loue à un seul locataire");
+    if (isLegacyLease(l) && l.tenants.length > 0) throw new HttpError(409, "Ce bail repris garde son locataire actuel");
+    const taken = l.tenants.some(
+      (t) => (t.user.email ?? "").toLowerCase() === email || String((t.fields as Record<string, unknown>)?.tenantEmail ?? "").trim().toLowerCase() === email,
+    );
+    if (taken) throw new HttpError(409, "Cette adresse est déjà celle d'un locataire du bail");
+    const found = await tx.user.findFirst({ where: { role: "TENANT", active: true, email, emailVerifiedAt: { not: null } }, select: { id: true } });
+    if (found && l.tenants.some((t) => t.userId === found.id)) throw new HttpError(409, "Cette adresse est déjà celle d'un locataire du bail");
+    let result: Invitation;
+    if (found) result = { userId: found.id, username: null, password: null, existing: true };
+    else {
+      const username = await freeUsername(tx);
+      const user = await tx.user.create({ data: { username, passwordHash, role: "TENANT", mustChangePassword: true, email } });
+      result = { userId: user.id, username, password, existing: false };
+    }
+    const position = Math.max(0, ...l.tenants.map((t) => t.position)) + 1;
+    await tx.leaseTenant.create({ data: { leaseId: l.id, userId: result.userId, fullName, position, fields: { tenantEmail: email } } });
+    await syncTenants(tx, l.id);
+    return result;
+  });
+}
+
+/** Retire un locataire du bail ; son compte n'est supprimé que s'il n'a aucun autre rattachement. */
+export async function removeTenant(lease: Pick<LeaseView, "id">, userId: unknown): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const l = await lockTenants(tx, lease.id, "Le bail est signé : la liste des locataires ne change plus");
+    const t = l.tenants.find((x) => x.userId === userId);
+    if (!t) throw new HttpError(404, "Locataire introuvable");
+    await tx.leaseTenant.delete({ where: { leaseId_userId: { leaseId: l.id, userId: t.userId } } });
+    await tx.user.deleteMany({ where: { id: t.userId, role: "TENANT", leaseTenancies: { none: {} }, accountMemberships: { none: {} } } });
+    await syncTenants(tx, l.id);
+  });
+}
+
+/**
+ * Nouveau mot de passe provisoire pour un locataire du bail. Ne supprime rien.
+ * Refusé pour un compte rattaché à un bail d'un autre compte bailleur : son accès ne regarde pas ce bailleur.
+ */
+export async function resetTenantPassword(lease: Pick<LeaseView, "id" | "accountId">, userId: unknown): Promise<{ username: string; password: string }> {
+  const password = newPassword();
+  const passwordHash = await hashPassword(password);
+  return db.$transaction(async (tx) => {
+    const l = await lockTenants(tx, lease.id, "Le bail est signé : l'accès locataire ne peut plus être remplacé");
+    const t = l.tenants.find((x) => x.userId === userId);
+    if (!t) throw new HttpError(404, "Locataire introuvable");
+    const elsewhere = await tx.leaseTenant.count({ where: { userId: t.userId, lease: { property: { accountId: { not: lease.accountId } } } } });
+    if (elsewhere) throw new HttpError(409, "Ce locataire a un compte utilisé pour une autre location : lui seul peut changer son mot de passe");
+    await tx.user.update({ where: { id: t.userId }, data: { passwordHash, mustChangePassword: true } });
+    return { username: t.user.username, password };
+  });
 }
 
 export async function verifyTenantPassword(leaseId: string, password: string): Promise<boolean> {
