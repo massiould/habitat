@@ -5,11 +5,12 @@ import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
 import { photoSections } from "@/lib/inventory/photos";
 import { invalidateSignatures } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER");
   const b = await req.json();
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   if (b.inventoryId !== inv.id || b.phase !== "ENTREE" || !photoSections(inv.s).includes(b.sectionKey)) throw new HttpError(400, "Paramètres invalides");
   // nouveau préfixe (par compte) ou ancien (photos déjà enregistrées avant les comptes)
   const prefixes = [accountKey(inv.accountId, `inventories/${inv.id}/ENTREE/${b.sectionKey}/`), `inventories/${inv.id}/ENTREE/${b.sectionKey}/`];
@@ -30,7 +31,7 @@ export const POST = route(async (req: Request) => {
 export const DELETE = route(async (req: Request) => {
   const user = await requireRole("OWNER");
   const { id } = await req.json();
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   if (inv.entreeLockedAt) throw new HttpError(409, "État des lieux verrouillé");
   const r = await db.photo.deleteMany({ where: { id: String(id), inventoryId: inv.id } });
   if (r.count) await invalidateSignatures("INVENTORY", inv.id, "ENTREE");

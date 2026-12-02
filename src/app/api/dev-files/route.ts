@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { localPath, localStorageMode } from "@/lib/r2";
 
-/** La personne peut-elle lire cette clé ? Nouvelles clés par compte, anciennes par bail / état des lieux / annexe. */
+/** La personne peut-elle lire cette clé ? Nouvelles clés par compte, anciennes par bail / état des lieux / annexe (rattachée à un bien). */
 async function canRead(user: { id: string; role: "OWNER" | "TENANT" }, key: string): Promise<boolean> {
   const leaseIds = await leaseIdsOf(user);
   let rest = key;
@@ -21,7 +21,7 @@ async function canRead(user: { id: string; role: "OWNER" | "TENANT" }, key: stri
   if (kind === "inventories") return !!(await db.inventory.findFirst({ where: { id, leaseId: { in: leaseIds } }, select: { id: true } }));
   if (kind === "annexes") {
     const props = await db.lease.findMany({ where: { id: { in: leaseIds } }, select: { propertyId: true } });
-    return !!(await db.annex.findFirst({ where: { r2Key: key, OR: [{ propertyId: null }, { propertyId: { in: props.map((p) => p.propertyId) } }] }, select: { id: true } }));
+    return !!(await db.annex.findFirst({ where: { r2Key: key, propertyId: { in: props.map((p) => p.propertyId) } }, select: { id: true } }));
   }
   return false;
 }

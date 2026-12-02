@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import imageCompression from "browser-image-compression";
 import { sharedQueue, watchQueue, type QueueItem } from "@/components/PhotoQueue";
 import { COMPRESS_OPTIONS } from "@/lib/inventory/photos";
+import { useLeaseId, withLease } from "@/components/useLeaseId";
 
 type ServerPhoto = { id: string; sectionKey: string; caption: string | null };
 
@@ -39,6 +40,7 @@ export default function PhotoBlock({
   photos: ServerPhoto[];
   onChange: () => void;
 }) {
+  const leaseId = useLeaseId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
   const [err, setErr] = useState("");
@@ -64,6 +66,7 @@ export default function PhotoBlock({
         await sharedQueue().enqueue({
           localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           inventoryId,
+          leaseId,
           sectionKey,
           phase: "ENTREE",
           blob,
@@ -81,7 +84,7 @@ export default function PhotoBlock({
 
   async function remove(id: string) {
     if (!confirm("Supprimer cette photo ?")) return;
-    await fetch("/api/photos", { method: "DELETE", body: JSON.stringify({ id }) });
+    await fetch(withLease("/api/photos", leaseId), { method: "DELETE", body: JSON.stringify({ id }) });
     onChange();
   }
 

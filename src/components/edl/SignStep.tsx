@@ -3,11 +3,13 @@ import { useState } from "react";
 import SignaturePad from "@/components/SignaturePad";
 import { usePendingPhotos } from "@/components/edl/PhotoBlock";
 import { TextIn } from "@/components/edl/Fields";
+import { useLeaseId, withLease } from "@/components/useLeaseId";
 import type { InvData } from "@/app/edl/page";
 
 const bare = (n: string) => n.replace(/^(Madame|Monsieur)\s+/, "");
 
 function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" | "TENANT"; defaultName: string; needInitials: boolean; onDone: () => void }) {
+  const leaseId = useLeaseId();
   const [name, setName] = useState(defaultName);
   const [mention, setMention] = useState("");
   const [png, setPng] = useState<string | null>(null);
@@ -19,7 +21,7 @@ function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" |
   async function submit() {
     setBusy(true);
     setErr("");
-    const r = await fetch("/api/inventory/sign", {
+    const r = await fetch(withLease("/api/inventory/sign", leaseId), {
       method: "POST",
       body: JSON.stringify({ role, signerName: name, mention, imagePng: png, initialsPng: needInitials ? initialsPng : undefined, tenantPassword: role === "TENANT" ? pw : undefined }),
     });
@@ -77,6 +79,7 @@ export default function SignStep({
   flush: () => Promise<void>;
   reload: () => Promise<void> | void;
 }) {
+  const leaseId = useLeaseId();
   const photosPending = usePendingPhotos(() => reload()).filter((p) => !p.error).length;
   const s = data.structure;
   if (data.locked)
@@ -84,7 +87,7 @@ export default function SignStep({
       <div className="card flex flex-col gap-2">
         <p className="font-medium">Signé par les deux parties ✓</p>
         <p className="text-sm">Le PDF a été envoyé par email aux deux parties. Le locataire peut aussi le télécharger depuis son espace.</p>
-        {data.hasPdf && <a className="btn-primary text-center" href="/api/inventory/download">Télécharger le PDF</a>}
+        {data.hasPdf && <a className="btn-primary text-center" href={withLease("/api/inventory/download", leaseId)}>Télécharger le PDF</a>}
       </div>
     );
 

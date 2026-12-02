@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import LeasePreview from "@/components/LeasePreview";
 import SignaturePad from "@/components/SignaturePad";
 import AppShell from "@/components/AppShell";
+import LeaseChooser from "@/components/LeaseChooser";
+import { useLeaseId, withBail, withLease } from "@/components/useLeaseId";
 import type { LeaseFieldDef, Section } from "@/lib/lease/template";
 
 type Data = {
@@ -23,7 +25,9 @@ type Data = {
 };
 
 export default function BailPage() {
+  const leaseId = useLeaseId();
   const [data, setData] = useState<Data | null>(null);
+  const [multi, setMulti] = useState(false);
   const [saving, setSaving] = useState<Record<string, "saving" | "saved" | "error">>({});
   const [png, setPng] = useState<string | null>(null);
   const [initialsPng, setInitialsPng] = useState<string | null>(null);
@@ -33,13 +37,14 @@ export default function BailPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/lease", { cache: "no-store" });
+    const r = await fetch(withLease("/api/lease", leaseId), { cache: "no-store" });
     if (r.status === 401) return (window.location.href = "/login");
     if (r.status === 403) return (window.location.href = "/bienvenue");
+    if (r.status === 409) return setMulti(true);
     const d: Data = await r.json();
     setData(d);
     setSignerName((n) => n || (d.role === "OWNER" ? d.names.owner : d.names.tenant).replace(/^(Madame|Monsieur)\s+/, ""));
-  }, []);
+  }, [leaseId]);
 
   useEffect(() => {
     load();
@@ -56,7 +61,7 @@ export default function BailPage() {
     clearTimeout(timers.current[key]);
     if (!data || (data.fields[key] ?? "") === value) return;
     setSaving((s) => ({ ...s, [key]: "saving" }));
-    const r = await fetch("/api/lease/fields", { method: "PATCH", body: JSON.stringify({ key, value }) });
+    const r = await fetch(withLease("/api/lease/fields", leaseId), { method: "PATCH", body: JSON.stringify({ key, value }) });
     setSaving((s) => ({ ...s, [key]: r.ok ? "saved" : "error" }));
     if (r.ok) await load();
   }
@@ -64,7 +69,7 @@ export default function BailPage() {
   async function sign() {
     setBusy(true);
     setMsg("");
-    const r = await fetch("/api/lease/sign", { method: "POST", body: JSON.stringify({ signerName, mention, imagePng: png, initialsPng }) });
+    const r = await fetch(withLease("/api/lease/sign", leaseId), { method: "POST", body: JSON.stringify({ signerName, mention, imagePng: png, initialsPng }) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
@@ -83,6 +88,7 @@ export default function BailPage() {
     await load();
   }
 
+  if (multi) return <LeaseChooser />;
   if (!data) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   const mine = data.fieldDefs.filter((f) => f.filledBy === data.role);
   const mySig = data.signatures.find((s) => s.role === data.role);
@@ -100,7 +106,7 @@ export default function BailPage() {
         </div>
 
         {data.role === "TENANT" && data.inventoryAwaitingTenant && (
-          <a href="/etat-des-lieux" className="notice notice-info flex items-center justify-between gap-3">
+          <a href={withBail("/etat-des-lieux", leaseId)} className="notice notice-info flex items-center justify-between gap-3">
             <span><b>État des lieux d&apos;entrée :</b> relisez-le et signez-le depuis votre espace.</span>
             <span className="font-medium">Relire et signer →</span>
           </a>
@@ -121,8 +127,8 @@ export default function BailPage() {
               <p className="mt-0.5">Il a été envoyé par email aux deux parties. Vous pouvez aussi le télécharger ici : il contient ses annexes.</p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
-              {data.hasPdf && <a className="btn-primary flex-1" href="/api/lease/download">Télécharger le bail signé (PDF)</a>}
-              {data.inventoryHasPdf && <a className="btn flex-1" href="/api/inventory/download">Télécharger l&apos;état des lieux d&apos;entrée</a>}
+              {data.hasPdf && <a className="btn-primary flex-1" href={withLease("/api/lease/download", leaseId)}>Télécharger le bail signé (PDF)</a>}
+              {data.inventoryHasPdf && <a className="btn flex-1" href={withLease("/api/inventory/download", leaseId)}>Télécharger l&apos;état des lieux d&apos;entrée</a>}
             </div>
           </section>
         )}
@@ -180,7 +186,7 @@ export default function BailPage() {
             ) : (
               <SectionTitle n={2} title="Relisez le bail" subtitle="Texte complet, tel qu'il sera signé." />
             )}
-            <a className="btn shrink-0 px-3 py-2 text-sm" href="/api/lease/pdf" target="_blank">Aperçu PDF</a>
+            <a className="btn shrink-0 px-3 py-2 text-sm" href={withLease("/api/lease/pdf", leaseId)} target="_blank">Aperçu PDF</a>
           </div>
           <div className="paper">
             <LeasePreview sections={data.sections} />

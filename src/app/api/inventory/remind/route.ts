@@ -5,11 +5,12 @@ import { getInventory } from "@/lib/inventory/store";
 import { getLease } from "@/lib/lease/store";
 import { sendMail } from "@/lib/mail";
 import { renderEmail } from "@/lib/email-template";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 /** Le bailleur envoie au locataire un rappel simple : relire, signer et parapher l'état des lieux. */
-export const POST = route(async () => {
+export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER");
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux est déjà signé et verrouillé");
   const signed = await db.signature.findFirst({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE", role: "TENANT" } });
   if (signed) throw new HttpError(409, "Le locataire a déjà signé l'état des lieux");

@@ -71,7 +71,7 @@ test("tenant cannot patch conditions", async () => {
 
 test("GET hides IBAN-free data shape and lists signatures", async () => {
   await as("TENANT");
-  const data = await (await getLeaseRoute()).json();
+  const data = await (await getLeaseRoute(new Request("http://x"))).json();
   expect(data.locked).toBe(false);
   expect(data.role).toBe("TENANT");
   expect(Array.isArray(data.sections)).toBe(true);
@@ -79,14 +79,14 @@ test("GET hides IBAN-free data shape and lists signatures", async () => {
 
 test("GET tells the tenant when the signed inventory PDF can be downloaded", async () => {
   await as("TENANT");
-  expect((await (await getLeaseRoute()).json()).inventoryHasPdf).toBe(false);
+  expect((await (await getLeaseRoute(new Request("http://x"))).json()).inventoryHasPdf).toBe(false);
   await db.inventory.updateMany({ data: { entreePdfKey: "inventories/x/edl-entree.pdf" } });
-  expect((await (await getLeaseRoute()).json()).inventoryHasPdf).toBe(true);
+  expect((await (await getLeaseRoute(new Request("http://x"))).json()).inventoryHasPdf).toBe(true);
 });
 
 test("owner can save the optional street and it appears in the lease", async () => {
   await as("OWNER");
   expect((await patch("ownerStreet", "1 impasse Test")).status).toBe(200);
-  const data = await (await getLeaseRoute()).json();
+  const data = await (await getLeaseRoute(new Request("http://x"))).json();
   expect(JSON.stringify(data.sections)).toContain("1 impasse Test, ");
 });

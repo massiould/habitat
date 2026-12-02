@@ -111,10 +111,10 @@ test("quittances : accès refusé à celles d'un autre compte", async () => {
   expect((await receiptEmail(new Request("http://x", { method: "POST" }), ctx(rb.id))).status).toBe(404);
   expect(mails).toHaveLength(0);
 
-  const list = await (await receiptsList()).json();
+  const list = await (await receiptsList(new Request("http://x"))).json();
   expect(list.receipts.map((r: { id: string }) => r.id)).toEqual([ra.id]);
   as(b.owner);
-  const listB = await (await receiptsList()).json();
+  const listB = await (await receiptsList(new Request("http://x"))).json();
   expect(listB.receipts.map((r: { id: string }) => r.id)).toEqual([rb.id]);
 });
 
@@ -123,12 +123,12 @@ test("accès locataire : bail signé non remplaçable, autre bail intact", async
   const b = await makeAccount("B");
   as(a.owner);
   await db.lease.update({ where: { id: a.lease.id }, data: { lockedAt: new Date() } });
-  expect((await tenantAccess()).status).toBe(409);
+  expect((await tenantAccess(new Request("http://x"))).status).toBe(409);
   expect(await db.user.findUnique({ where: { id: b.tenant.id } })).not.toBeNull();
   expect(await db.user.findUnique({ where: { id: a.tenant.id } })).not.toBeNull();
 
   await db.lease.update({ where: { id: a.lease.id }, data: { lockedAt: null } });
-  const res = await tenantAccess();
+  const res = await tenantAccess(new Request("http://x"));
   expect(res.status).toBe(200);
   const { username } = await res.json();
   const created = await db.user.findUniqueOrThrow({ where: { username } });
@@ -195,11 +195,11 @@ test("relance : le mail ne part que vers le locataire du compte", async () => {
   const a = await makeAccount("A");
   const b = await makeAccount("B");
   as(b.owner);
-  expect((await invRemind()).status).toBe(200);
+  expect((await invRemind(new Request("http://x"))).status).toBe(200);
   expect(mails).toHaveLength(1);
   expect((mails[0] as { to: string[] }).to).toEqual([b.tenant.email!.toLowerCase()]);
   mails.length = 0;
   as(a.owner);
-  expect((await invRemind()).status).toBe(200);
+  expect((await invRemind(new Request("http://x"))).status).toBe(200);
   expect((mails[0] as { to: string[] }).to).toEqual([a.tenant.email!.toLowerCase()]);
 });

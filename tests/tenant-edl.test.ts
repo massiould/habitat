@@ -49,7 +49,7 @@ const asOwner = () => Object.assign(session, { userId: ownerId, role: "OWNER" as
 
 test("the tenant can read the inventory (structure, values, photos, signatures) but not before onboarding", async () => {
   const p = await db.photo.create({ data: { inventoryId: invId, phase: "ENTREE", sectionKey: "sejour", r2Key: "inventories/x/ENTREE/sejour/a.jpg", takenAt: new Date() } });
-  const r = await view();
+  const r = await view(new Request("http://x"));
   expect(r.status).toBe(200);
   const d = await r.json();
   expect(d.structure.rooms.length).toBeGreaterThan(0);
@@ -60,7 +60,7 @@ test("the tenant can read the inventory (structure, values, photos, signatures) 
   const ph = await photo(new Request("http://x"), { params: Promise.resolve({ id: p.id }) });
   expect(ph.status).toBe(302);
   await db.user.update({ where: { id: tenantId }, data: { emailVerifiedAt: null } });
-  expect((await view()).status).toBe(403);
+  expect((await view(new Request("http://x"))).status).toBe(403);
 });
 
 test("tenant signs from his own account: mention + initials required; replaces his earlier signature", async () => {
@@ -109,9 +109,9 @@ describe("rappel au locataire par email", () => {
     await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role: "OWNER", signerName: "H", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
     session.userId = tenantId;
     session.role = "TENANT";
-    expect((await remind()).status).toBe(403); // réservé au bailleur
+    expect((await remind(new Request("http://x"))).status).toBe(403); // réservé au bailleur
     asOwner();
-    const r = await remind();
+    const r = await remind(new Request("http://x"));
     expect(r.status).toBe(200);
     expect((await r.json()).to).toBe("loc@x.fr");
     expect(mails).toHaveLength(1);
@@ -127,10 +127,10 @@ describe("rappel au locataire par email", () => {
     const { POST: remind } = await import("@/app/api/inventory/remind/route");
     asOwner();
     await db.signature.create({ data: { docType: "INVENTORY", docId: invId, phase: "ENTREE", role: "TENANT", signerName: "M", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
-    expect((await remind()).status).toBe(409);
+    expect((await remind(new Request("http://x"))).status).toBe(409);
     await db.signature.deleteMany({});
     await db.inventory.update({ where: { id: invId }, data: { entreeLockedAt: new Date() } });
-    expect((await remind()).status).toBe(409);
+    expect((await remind(new Request("http://x"))).status).toBe(409);
     expect(mails).toHaveLength(0);
   });
 });

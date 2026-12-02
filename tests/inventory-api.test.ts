@@ -51,7 +51,7 @@ test("locked entrée → 409, and edits remove signatures", async () => {
 });
 
 test("GET returns structure, values and parking-resolved titles", async () => {
-  const d = await (await GET()).json();
+  const d = await (await GET(new Request("http://x"))).json();
   expect(d.structure.rooms).toHaveLength(8);
   expect(d.roomTitles.parking).toBe("Parking n° X1");
   expect(d.values["furn.lit160.obs"]).toBe("Très bon état");

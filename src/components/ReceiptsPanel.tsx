@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useLeaseId, withLease } from "./useLeaseId";
 import { daysInMonth, euros, periodLabel, prorata, receiptLabel, span, toCents } from "@/lib/receipt/amounts";
 
 type Receipt = {
@@ -21,12 +22,14 @@ const fmtDay = (d: string) => new Date(d).toLocaleDateString("fr-FR", { dateStyl
 const centsInput = (c: number | null | undefined) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ",").replace(/,00$/, ""));
 
 /** Quittances de loyer : le bailleur déclare le virement reçu (et envoie la quittance), les deux parties téléchargent. */
-export default function ReceiptsPanel({ role }: { role: "OWNER" | "TENANT" }) {
+export default function ReceiptsPanel({ role, onMulti }: { role: "OWNER" | "TENANT"; onMulti?: () => void }) {
+  const leaseId = useLeaseId();
   const [data, setData] = useState<Data | null>(null);
   const load = useCallback(async () => {
-    const r = await fetch("/api/receipts", { cache: "no-store" });
+    const r = await fetch(withLease("/api/receipts", leaseId), { cache: "no-store" });
+    if (r.status === 409) return onMulti?.();
     if (r.ok) setData(await r.json());
-  }, []);
+  }, [leaseId, onMulti]);
   useEffect(() => {
     load();
   }, [load]);
@@ -54,6 +57,7 @@ export default function ReceiptsPanel({ role }: { role: "OWNER" | "TENANT" }) {
 const lastOfMonth = (ym: string) => `${ym}-${String(daysInMonth(ym)).padStart(2, "0")}`;
 
 function IssueForm({ defaults, issued, onIssued }: { defaults: Data["defaults"]; issued: Set<string>; onIssued: () => void }) {
+  const leaseId = useLeaseId();
   const [mode, setMode] = useState<"month" | "partial">("month");
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [from, setFrom] = useState(today);
@@ -95,7 +99,7 @@ function IssueForm({ defaults, issued, onIssued }: { defaults: Data["defaults"];
     if (!confirm(`Confirmer la réception du virement de ${euros(total)} pour ${label} ?\n\nLa quittance sera créée et envoyée par email au locataire.`)) return;
     setBusy(true);
     setMsg(null);
-    const r = await fetch("/api/receipts", { method: "POST", body: JSON.stringify({ period, firstDay, lastDay, paidOn, rent, charges }) });
+    const r = await fetch(withLease("/api/receipts", leaseId), { method: "POST", body: JSON.stringify({ period, firstDay, lastDay, paidOn, rent, charges }) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg({ tone: "warn", text: d.error ?? "Échec" });
@@ -169,6 +173,7 @@ function IssueForm({ defaults, issued, onIssued }: { defaults: Data["defaults"];
 }
 
 function ReceiptList({ receipts, role }: { receipts: Receipt[]; role: "OWNER" | "TENANT" }) {
+  const leaseId = useLeaseId();
   if (!receipts.length) return <p className="text-sm muted">Aucune quittance pour l&apos;instant.</p>;
   return (
     <ul className="flex flex-col divide-y text-sm" style={{ borderColor: "var(--line)" }}>
@@ -182,7 +187,7 @@ function ReceiptList({ receipts, role }: { receipts: Receipt[]; role: "OWNER" | 
             </span>
           </span>
           <span className="flex gap-2">
-            <a className="btn py-1.5 text-sm" href={`/api/receipts/${r.id}/download`}>Télécharger</a>
+            <a className="btn py-1.5 text-sm" href={withLease(`/api/receipts/${r.id}/download`, leaseId)}>Télécharger</a>
             {role === "OWNER" && <ResendReceipt id={r.id} />}
           </span>
         </li>
@@ -192,6 +197,7 @@ function ReceiptList({ receipts, role }: { receipts: Receipt[]; role: "OWNER" | 
 }
 
 function ResendReceipt({ id }: { id: string }) {
+  const leaseId = useLeaseId();
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   return (
     <button
@@ -199,7 +205,7 @@ function ResendReceipt({ id }: { id: string }) {
       disabled={state === "busy"}
       onClick={async () => {
         setState("busy");
-        const r = await fetch(`/api/receipts/${id}/email`, { method: "POST" });
+        const r = await fetch(withLease(`/api/receipts/${id}/email`, leaseId), { method: "POST" });
         const d = await r.json().catch(() => ({}));
         setState(r.ok ? "done" : "idle");
         if (!r.ok) alert(d.error ?? "Échec de l'envoi");

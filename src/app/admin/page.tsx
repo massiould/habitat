@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import AppShell, { StatTile } from "@/components/AppShell";
 import SignaturePad from "@/components/SignaturePad";
 import ReceiptsPanel from "@/components/ReceiptsPanel";
+import LeaseChooser from "@/components/LeaseChooser";
+import { useLeaseId, withBail, withLease } from "@/components/useLeaseId";
 
 type LeaseData = {
   locked: boolean;
@@ -51,18 +53,21 @@ const LABELS: Record<string, string> = {
 };
 
 export default function AdminPage() {
+  const leaseId = useLeaseId();
   const [lease, setLease] = useState<LeaseData | null>(null);
+  const [multi, setMulti] = useState(false);
   const [inv, setInv] = useState<InvSummary>(null);
   const [access, setAccess] = useState<{ username: string; password: string } | null>(null);
   const [showConditions, setShowConditions] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/lease", { cache: "no-store" });
+    const r = await fetch(withLease("/api/lease", leaseId), { cache: "no-store" });
     if (r.status === 401) return (window.location.href = "/login");
+    if (r.status === 409) return setMulti(true);
     setLease(await r.json());
-    const i = await fetch("/api/inventory/summary", { cache: "no-store" });
+    const i = await fetch(withLease("/api/inventory/summary", leaseId), { cache: "no-store" });
     if (i.ok) setInv(await i.json());
-  }, []);
+  }, [leaseId]);
 
   useEffect(() => {
     load();
@@ -70,16 +75,17 @@ export default function AdminPage() {
 
   async function createAccess() {
     if (!confirm("Créer un nouvel accès locataire ? L'ancien mot de passe ne fonctionnera plus.")) return;
-    const r = await fetch("/api/tenant-access", { method: "POST" });
+    const r = await fetch(withLease("/api/tenant-access", leaseId), { method: "POST" });
     if (r.ok) setAccess(await r.json());
   }
 
   async function saveCondition(k: string, v: string) {
     if (!lease || lease.conditions[k] === v) return;
-    await fetch("/api/lease/conditions", { method: "PATCH", body: JSON.stringify({ [k]: v }) });
+    await fetch(withLease("/api/lease/conditions", leaseId), { method: "PATCH", body: JSON.stringify({ [k]: v }) });
     await load();
   }
 
+  if (multi) return <LeaseChooser />;
   if (!lease) return <Loading />;
   const signed = (r: string) => lease.signatures.some((s) => s.role === r);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -114,15 +120,15 @@ export default function AdminPage() {
         {!lease.locked && signed("OWNER") && signed("TENANT") && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
-            <button className="link" onClick={async () => { const r = await fetch("/api/lease/finalize", { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
+            <button className="link" onClick={async () => { const r = await fetch(withLease("/api/lease/finalize", leaseId), { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
               Réessayer
             </button>
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <a className="btn-primary" href="/bail">{lease.locked ? "Voir le bail" : "Remplir et signer le bail"}</a>
-          {lease.hasPdf && <a className="btn" href="/api/lease/download">Télécharger le PDF</a>}
-          {lease.hasPdf && <ResendButton url="/api/lease/email" />}
+          <a className="btn-primary" href={withBail("/bail", leaseId)}>{lease.locked ? "Voir le bail" : "Remplir et signer le bail"}</a>
+          {lease.hasPdf && <a className="btn" href={withLease("/api/lease/download", leaseId)}>Télécharger le PDF</a>}
+          {lease.hasPdf && <ResendButton url={withLease("/api/lease/email", leaseId)} />}
         </div>
       </section>
 
@@ -140,21 +146,21 @@ export default function AdminPage() {
         {inv && !inv.locked && inv.signatures.length === 1 && inv.signatures[0].role === "OWNER" && (
           <div className="notice notice-info flex flex-col gap-2">
             <span>En attente du locataire : il relit, signe et paraphe l&apos;état des lieux depuis son espace (menu « État des lieux »).</span>
-            <RemindButton />
+            <RemindButton leaseId={leaseId} />
           </div>
         )}
         {inv && !inv.locked && inv.signatures.length === 2 && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
-            <button className="link" onClick={async () => { const r = await fetch("/api/inventory/finalize", { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
+            <button className="link" onClick={async () => { const r = await fetch(withLease("/api/inventory/finalize", leaseId), { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
               Réessayer
             </button>
           </div>
         )}
         <div className="flex flex-wrap gap-2">
-          <a className="btn-primary" href="/edl">{inv?.locked ? "Voir l'état des lieux" : "Faire l'état des lieux"}</a>
-          {inv?.hasPdf && <a className="btn" href="/api/inventory/download">Télécharger le PDF</a>}
-          {inv?.hasPdf && <ResendButton url="/api/inventory/email" />}
+          <a className="btn-primary" href={withBail("/edl", leaseId)}>{inv?.locked ? "Voir l'état des lieux" : "Faire l'état des lieux"}</a>
+          {inv?.hasPdf && <a className="btn" href={withLease("/api/inventory/download", leaseId)}>Télécharger le PDF</a>}
+          {inv?.hasPdf && <ResendButton url={withLease("/api/inventory/email", leaseId)} />}
         </div>
       </section>
 
@@ -279,7 +285,7 @@ function InitialsCard({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-function RemindButton() {
+function RemindButton({ leaseId }: { leaseId: string | null }) {
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const [to, setTo] = useState("");
   return (
@@ -289,7 +295,7 @@ function RemindButton() {
       onClick={async () => {
         if (!confirm("Envoyer au locataire un email lui expliquant comment relire, signer et parapher l'état des lieux ?")) return;
         setState("busy");
-        const r = await fetch("/api/inventory/remind", { method: "POST" });
+        const r = await fetch(withLease("/api/inventory/remind", leaseId), { method: "POST" });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           setState("idle");

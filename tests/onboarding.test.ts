@@ -53,7 +53,7 @@ async function onboard(email = "loc@x.fr", password = "monMotDePasse1") {
 
 test("a new tenant account must be onboarded: login redirects to /bienvenue and the lease is locked", async () => {
   expect((await loginAsTenant()).redirect).toBe("/bienvenue");
-  const r = await getLease();
+  const r = await getLease(new Request("http://x"));
   expect(r.status).toBe(403);
   expect((await r.json()).error).toBe("ONBOARDING");
 });
@@ -93,7 +93,7 @@ test("password: needs a verified email and 8+ chars; the temporary password then
   expect((await post(setPassword, { password: "monMotDePasse1" })).status).toBe(200);
   expect((await post(login, { username: tmp.username, password: tmp.password })).status).toBe(401);
   expect((await loginAsTenant("monMotDePasse1")).redirect).toBe("/bail");
-  expect((await getLease()).status).toBe(200);
+  expect((await getLease(new Request("http://x"))).status).toBe(200);
 });
 
 test("tenant can log in with the verified email as username", async () => {

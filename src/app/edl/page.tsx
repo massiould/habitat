@@ -4,6 +4,8 @@ import { ElementCard, GradePicker, TextIn } from "@/components/edl/Fields";
 import PhotoBlock from "@/components/edl/PhotoBlock";
 import SignStep from "@/components/edl/SignStep";
 import { useSync } from "@/components/edl/useSync";
+import LeaseChooser from "@/components/LeaseChooser";
+import { useLeaseId, withBail, withLease } from "@/components/useLeaseId";
 import { GRADES, type InventoryStructure } from "@/lib/inventory/template";
 
 export type InvData = {
@@ -23,16 +25,19 @@ export type InvData = {
 type Step = { key: string; title: string };
 
 export default function EdlPage() {
+  const leaseId = useLeaseId();
   const [data, setData] = useState<InvData | null>(null);
+  const [multi, setMulti] = useState(false);
   const [step, setStep] = useState(0);
   const load = useCallback(async () => {
-    const r = await fetch("/api/inventory", { cache: "no-store" });
+    const r = await fetch(withLease("/api/inventory", leaseId), { cache: "no-store" });
     if (r.status === 401) {
       window.location.href = "/login";
       return;
     }
+    if (r.status === 409) return setMulti(true);
     setData(await r.json());
-  }, []);
+  }, [leaseId]);
   useEffect(() => {
     load();
     try {
@@ -50,6 +55,7 @@ export default function EdlPage() {
   const server = useMemo(() => data?.values ?? null, [data?.values]);
   const { values: v, set, pending, error, flush } = useSync(data?.id ?? null, server, !!data?.locked);
 
+  if (multi) return <LeaseChooser />;
   if (!data) return <main className="p-4">Chargement…</main>;
   const s = data.structure;
   const locked = data.locked;
@@ -68,7 +74,7 @@ export default function EdlPage() {
     <>
     <header className="sticky top-0 z-20" style={{ background: "var(--navy)" }}>
       <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-2 px-4">
-        <a href="/admin" className="text-sm text-white/85 hover:text-white">← Tableau de bord</a>
+        <a href={withBail("/admin", leaseId)} className="text-sm text-white/85 hover:text-white">← Tableau de bord</a>
         <span className={`badge ${locked ? "badge-neutral" : pending ? "badge-wait" : "badge-ok"}`}>
           {locked ? "Verrouillé" : pending ? `${pending} en attente` : "Enregistré"}
         </span>
@@ -82,7 +88,7 @@ export default function EdlPage() {
       {locked && (
         <div className="notice notice-ok flex flex-wrap items-center justify-between gap-2">
           <span>État des lieux d&apos;entrée signé.</span>
-          {data.hasPdf && <a className="link" href="/api/inventory/download">Télécharger le PDF</a>}
+          {data.hasPdf && <a className="link" href={withLease("/api/inventory/download", leaseId)}>Télécharger le PDF</a>}
         </div>
       )}
 

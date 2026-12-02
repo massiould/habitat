@@ -4,10 +4,11 @@ import { getLease } from "@/lib/lease/store";
 import { LEASE_FIELDS, leaseSections, missingFields } from "@/lib/lease/template";
 import { signaturesOf } from "@/lib/signing";
 import { db } from "@/lib/db";
+import { leaseIdFrom } from "@/lib/lease-param";
 
-export const GET = route(async () => {
+export const GET = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
-  const lease = await getLease(user);
+  const lease = await getLease(user, leaseIdFrom(req));
   const sigs = await signaturesOf("LEASE", lease.id);
   const ini = await partiesInitials(lease);
   const tenantUser = user.role === "OWNER" ? (await leaseTenants(lease.id))[0] ?? null : null;

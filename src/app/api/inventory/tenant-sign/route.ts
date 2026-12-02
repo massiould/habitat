@@ -4,6 +4,7 @@ import { HttpError, route } from "@/lib/http";
 import { getInventory, inventoryContent } from "@/lib/inventory/store";
 import { finalizeInventoryIfReady } from "@/lib/inventory/ready";
 import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 /**
  * Le locataire relit et signe l'état des lieux depuis son propre compte (connecté avec son
@@ -12,7 +13,7 @@ import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from
 export const POST = route(async (req: Request) => {
   const user = await requireRole("TENANT");
   const b = await req.json();
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux est déjà signé et verrouillé");
   if (!inv.v["ident.datetime"] || !inv.v["sign.entree.place"]) throw new HttpError(409, "Le bailleur doit d'abord compléter l'état des lieux");
   if (!mentionMatches(b.mention, "Certifié exact")) throw new HttpError(422, "Recopiez la mention « Certifié exact »");

@@ -3,11 +3,12 @@ import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getLease } from "@/lib/lease/store";
 import { invalidateSignatures } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 export const PATCH = route(async (req: Request) => {
   const user = await requireRole("OWNER");
   const changes = (await req.json()) as Record<string, unknown>;
-  const lease = await getLease(user);
+  const lease = await getLease(user, leaseIdFrom(req));
   if (lease.lockedAt) throw new HttpError(409, "Le bail est signé et verrouillé");
   const next = { ...lease.c } as Record<string, string>;
   for (const [k, v] of Object.entries(changes)) {

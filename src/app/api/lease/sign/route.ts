@@ -5,11 +5,12 @@ import { getLease, leaseContent } from "@/lib/lease/store";
 import { missingFields } from "@/lib/lease/template";
 import { finalizeLeaseIfReady } from "@/lib/lease/ready";
 import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
   const body = await req.json();
-  const lease = await getLease(user);
+  const lease = await getLease(user, leaseIdFrom(req));
   if (lease.lockedAt) throw new HttpError(409, "Le bail est déjà signé et verrouillé");
   const missing = [...missingFields("OWNER", lease.fields), ...missingFields("TENANT", lease.fields)];
   if (missing.length) throw new HttpError(422, `Champs à compléter : ${missing.map((m) => m.label).join(", ")}`);

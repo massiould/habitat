@@ -1,5 +1,6 @@
 "use client";
 import LogoutButton from "./LogoutButton";
+import { useLeaseId, withBail } from "./useLeaseId";
 
 type NavKey = "biens" | "admin" | "bail" | "edl" | "relire" | "quittances";
 
@@ -73,19 +74,21 @@ export default function AppShell({
   role: "OWNER" | "TENANT";
   children: React.ReactNode;
 }) {
+  // la navigation garde le bail en cours (sauf « Mes biens », qui les liste tous)
+  const leaseId = useLeaseId();
   const nav: { key: NavKey; href: string; label: string }[] =
     role === "OWNER"
       ? [
           { key: "biens", href: "/biens", label: "Mes biens" },
-          { key: "admin", href: "/admin", label: "Tableau de bord" },
-          { key: "bail", href: "/bail", label: "Contrat de location" },
-          { key: "edl", href: "/edl", label: "État des lieux" },
-          { key: "quittances", href: "/quittances", label: "Quittances" },
+          { key: "admin", href: withBail("/admin", leaseId), label: "Tableau de bord" },
+          { key: "bail", href: withBail("/bail", leaseId), label: "Contrat de location" },
+          { key: "edl", href: withBail("/edl", leaseId), label: "État des lieux" },
+          { key: "quittances", href: withBail("/quittances", leaseId), label: "Quittances" },
         ]
       : [
-          { key: "bail", href: "/bail", label: "Contrat de location" },
-          { key: "relire", href: "/etat-des-lieux", label: "État des lieux" },
-          { key: "quittances", href: "/quittances", label: "Quittances" },
+          { key: "bail", href: withBail("/bail", leaseId), label: "Contrat de location" },
+          { key: "relire", href: withBail("/etat-des-lieux", leaseId), label: "État des lieux" },
+          { key: "quittances", href: withBail("/quittances", leaseId), label: "Quittances" },
         ];
 
   return (

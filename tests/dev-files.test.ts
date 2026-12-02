@@ -3,6 +3,7 @@ import path from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { resetDb } from "./helpers";
 import { as, makeAccount } from "./fixtures";
+import { db } from "@/lib/db";
 
 vi.mock("@/lib/session", async () => {
   const { session } = await import("./session-state");
@@ -38,5 +39,22 @@ test("dev-files : seuls les fichiers de son compte sont servis", async () => {
   } finally {
     await rm(path.join(dir, "accounts", a.accountId), { recursive: true, force: true });
     await rm(path.join(dir, "receipts", b.lease.id), { recursive: true, force: true });
+  }
+});
+
+test("dev-files : une annexe sans bien (propertyId null) n'est plus lisible", async () => {
+  const a = await makeAccount("A");
+  const key = `annexes/orpheline-${a.accountId}.pdf`;
+  const dir = path.join(process.cwd(), "private", "local-r2");
+  await db.annex.create({ data: { title: "Orpheline", position: 1, r2Key: key, propertyId: null } });
+  await mkdir(path.dirname(path.join(dir, key)), { recursive: true });
+  await writeFile(path.join(dir, key), "%PDF");
+  try {
+    as(a.owner);
+    expect((await get(key)).status).toBe(404);
+    as(a.tenant);
+    expect((await get(key)).status).toBe(404);
+  } finally {
+    await rm(path.join(dir, key), { force: true });
   }
 });

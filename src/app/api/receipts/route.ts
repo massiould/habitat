@@ -4,11 +4,12 @@ import { HttpError, route } from "@/lib/http";
 import { getLease } from "@/lib/lease/store";
 import { toCents } from "@/lib/receipt/amounts";
 import { issueReceipt } from "@/lib/receipt/issue";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 /** Quittances émises (les deux parties) + montants par défaut issus du bail. */
-export const GET = route(async () => {
+export const GET = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
-  const lease = await getLease(user);
+  const lease = await getLease(user, leaseIdFrom(req));
   const receipts = await db.rentReceipt.findMany({ where: { leaseId: lease.id, pdfKey: { not: null } }, orderBy: { period: "desc" } });
   return Response.json({
     leaseSigned: !!lease.lockedAt,
@@ -33,7 +34,7 @@ export const POST = route(async (req: Request) => {
   const user = await requireRole("OWNER");
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) throw new HttpError(400, "Requête invalide");
-  const { receipt, emailError } = await issueReceipt(await getLease(user), {
+  const { receipt, emailError } = await issueReceipt(await getLease(user, leaseIdFrom(req)), {
     period: body.period,
     paidOn: body.paidOn,
     firstDay: body.firstDay,

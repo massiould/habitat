@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
+import LeaseChooser from "@/components/LeaseChooser";
+import { useLeaseId, withLease } from "@/components/useLeaseId";
 import SignaturePad from "@/components/SignaturePad";
 import { GRADES, type InventoryStructure } from "@/lib/inventory/template";
 
@@ -61,7 +63,9 @@ function Rows({ rows }: { rows: { label: string; nature?: string; grade?: string
 }
 
 export default function EtatDesLieuxPage() {
+  const leaseId = useLeaseId();
   const [d, setD] = useState<View | null>(null);
+  const [multi, setMulti] = useState(false);
   const [name, setName] = useState("");
   const [mention, setMention] = useState("");
   const [png, setPng] = useState<string | null>(null);
@@ -71,13 +75,14 @@ export default function EtatDesLieuxPage() {
   const [err, setErr] = useState("");
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/inventory/view", { cache: "no-store" });
+    const r = await fetch(withLease("/api/inventory/view", leaseId), { cache: "no-store" });
     if (r.status === 401) return (window.location.href = "/login");
     if (r.status === 403) return (window.location.href = "/bienvenue");
+    if (r.status === 409) return setMulti(true);
     const v: View = await r.json();
     setD(v);
     setName((n) => n || bare(v.role === "TENANT" ? v.parties.tenant : v.parties.owner));
-  }, []);
+  }, [leaseId]);
 
   useEffect(() => {
     load();
@@ -87,7 +92,7 @@ export default function EtatDesLieuxPage() {
     setBusy(true);
     setErr("");
     setMsg("");
-    const r = await fetch("/api/inventory/tenant-sign", { method: "POST", body: JSON.stringify({ signerName: name, mention, imagePng: png, initialsPng }) });
+    const r = await fetch(withLease("/api/inventory/tenant-sign", leaseId), { method: "POST", body: JSON.stringify({ signerName: name, mention, imagePng: png, initialsPng }) });
     const res = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(res.error ?? "Erreur");
@@ -103,6 +108,7 @@ export default function EtatDesLieuxPage() {
     await load();
   }
 
+  if (multi) return <LeaseChooser />;
   if (!d) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   const v = d.values;
   const s = d.structure;
@@ -121,7 +127,7 @@ export default function EtatDesLieuxPage() {
       {d.locked ? (
         <section className="card flex flex-col gap-3">
           <p className="notice notice-ok">L&apos;état des lieux est signé par les deux parties. Il vous a été envoyé par email.</p>
-          {d.hasPdf && <a className="btn-primary self-start" href="/api/inventory/download">Télécharger l&apos;état des lieux (PDF)</a>}
+          {d.hasPdf && <a className="btn-primary self-start" href={withLease("/api/inventory/download", leaseId)}>Télécharger l&apos;état des lieux (PDF)</a>}
         </section>
       ) : (
         d.role === "TENANT" && (

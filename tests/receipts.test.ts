@@ -148,7 +148,7 @@ test("routes: tenant can list but not issue; owner sees defaults", async () => {
   session.role = "TENANT";
   const post = await issueRoute(new Request("http://x", { method: "POST", body: JSON.stringify({ period: "2026-11", paidOn: "2026-11-03" }) }));
   expect(post.status).toBe(403);
-  const list = await (await listRoute()).json();
+  const list = await (await listRoute(new Request("http://x"))).json();
   expect(list.receipts).toEqual([]);
   expect(list.defaults).toBeUndefined();
 
@@ -156,6 +156,6 @@ test("routes: tenant can list but not issue; owner sees defaults", async () => {
   await linkOwner(owner.id);
   session.userId = owner.id;
   session.role = "OWNER";
-  const ownerList = await (await listRoute()).json();
+  const ownerList = await (await listRoute(new Request("http://x"))).json();
   expect(ownerList).toMatchObject({ leaseSigned: true, defaults: { rentCents: 50000, chargesCents: 2000 } });
 });

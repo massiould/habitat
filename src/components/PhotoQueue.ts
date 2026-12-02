@@ -1,7 +1,11 @@
 // File d'envoi des photos, persistée dans IndexedDB : rien n'est perdu si le réseau coupe.
+import { withLease } from "./useLeaseId";
+
 export type QueueItem = {
   localId: string;
   inventoryId: string;
+  /** bail de la page au moment de la prise (absent pour les photos mises en file avant l'étape 2) */
+  leaseId?: string | null;
   sectionKey: string;
   phase: "ENTREE" | "SORTIE";
   blob: Blob;
@@ -104,12 +108,12 @@ async function check(r: Response, step: string) {
 }
 
 export const httpUploader: Uploader = async (it) => {
-  const pr = await fetch("/api/photos/presign", { method: "POST", body: JSON.stringify({ inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase }) });
+  const pr = await fetch(withLease("/api/photos/presign", it.leaseId ?? null), { method: "POST", body: JSON.stringify({ inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase }) });
   await check(pr, "préparation");
   const { key, url } = await pr.json();
   const put = await fetch(url, { method: "PUT", body: it.blob, headers: { "content-type": "image/jpeg" } });
   if (!put.ok) throw new Error(`upload ${put.status}`);
-  const reg = await fetch("/api/photos", { method: "POST", body: JSON.stringify({ key, inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase, takenAt: it.takenAt, caption: it.caption }) });
+  const reg = await fetch(withLease("/api/photos", it.leaseId ?? null), { method: "POST", body: JSON.stringify({ key, inventoryId: it.inventoryId, sectionKey: it.sectionKey, phase: it.phase, takenAt: it.takenAt, caption: it.caption }) });
   await check(reg, "enregistrement");
 };
 

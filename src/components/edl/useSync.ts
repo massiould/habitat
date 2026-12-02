@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearDraftKeys, loadDraft, mergeValues, saveDraft } from "@/lib/inventory/draft";
+import { useLeaseId, withLease } from "@/components/useLeaseId";
 
 type Values = Record<string, string>;
 
 /** Saisie avec sauvegarde locale immédiate et envoi groupé au serveur (800 ms). */
 export function useSync(inventoryId: string | null, server: Values | null, locked: boolean) {
+  const leaseId = useLeaseId();
   const [values, setValues] = useState<Values>({});
   const [pending, setPending] = useState(0);
   const [error, setError] = useState("");
@@ -27,7 +29,7 @@ export function useSync(inventoryId: string | null, server: Values | null, locke
     if (!Object.keys(batch).length) return;
     inflight.current = true;
     try {
-      const r = await fetch("/api/inventory/values", { method: "PATCH", body: JSON.stringify({ changes: batch }) });
+      const r = await fetch(withLease("/api/inventory/values", leaseId), { method: "PATCH", body: JSON.stringify({ changes: batch }) });
       if (r.ok) {
         for (const [k, v] of Object.entries(batch)) if (queue.current[k] === v) delete queue.current[k];
         clearDraftKeys(inventoryId, batch);
@@ -51,7 +53,7 @@ export function useSync(inventoryId: string | null, server: Values | null, locke
         timer.current = setTimeout(flush, 4000);
       }
     }
-  }, [inventoryId]);
+  }, [inventoryId, leaseId]);
 
   const set = useCallback(
     (key: string, value: string) => {

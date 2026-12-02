@@ -3,12 +3,13 @@ import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory, validateEntreeKey } from "@/lib/inventory/store";
 import { invalidateSignatures } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 export const PATCH = route(async (req: Request) => {
   const user = await requireRole("OWNER");
   const { changes } = (await req.json()) as { changes: Record<string, unknown> };
   if (!changes || typeof changes !== "object") throw new HttpError(400, "Corps invalide");
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   if (inv.entreeLockedAt) throw new HttpError(409, "L'état des lieux d'entrée est signé et verrouillé");
   const clean: Record<string, string> = {};
   for (const [k, raw] of Object.entries(changes)) {

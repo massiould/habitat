@@ -3,11 +3,12 @@ import { db } from "@/lib/db";
 import { route } from "@/lib/http";
 import { getInventory, roomTitles } from "@/lib/inventory/store";
 import { signaturesOf } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 /** Lecture seule de l'état des lieux d'entrée (bailleur et locataire). */
-export const GET = route(async () => {
+export const GET = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
-  const inv = await getInventory(user);
+  const inv = await getInventory(user, leaseIdFrom(req));
   const photos = await db.photo.findMany({ where: { inventoryId: inv.id, phase: "ENTREE" }, orderBy: { takenAt: "asc" } });
   const sigs = await signaturesOf("INVENTORY", inv.id, "ENTREE");
   const ini = await partiesInitials({ id: inv.leaseId, accountId: inv.accountId });

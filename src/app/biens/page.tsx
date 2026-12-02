@@ -48,7 +48,7 @@ export default function BiensPage() {
                 <span className="min-w-0 truncate text-sm">{l.tenantNames || "Locataire à renseigner"}</span>
                 <span className="flex items-center gap-2">
                   <span className={`badge ${l.status === "SIGNE" ? "badge-ok" : "badge-wait"}`}>{l.status === "SIGNE" ? "Signé" : "Brouillon"}</span>
-                  <a href="/admin" className="btn">Ouvrir</a>
+                  <a href={`/admin?bail=${encodeURIComponent(l.id)}`} className="btn">Ouvrir</a>
                 </span>
               </li>
             ))}

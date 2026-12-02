@@ -4,6 +4,7 @@ import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
 import { finalizeInventoryIfReady } from "@/lib/inventory/ready";
 import { checkSignatureImage, clientInfo, mentionMatches, recordSignature } from "@/lib/signing";
+import { leaseIdFrom } from "@/lib/lease-param";
 
 const bare = (n: string) => n.replace(/^(Madame|Monsieur|Mme|M\.)\s+/i, "").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -12,7 +13,7 @@ export const POST = route(async (req: Request) => {
   const b = await req.json();
   const role = b.role === "TENANT" ? "TENANT" : b.role === "OWNER" ? "OWNER" : null;
   if (!role) throw new HttpError(400, "Rôle invalide");
-  let inv = await getInventory(user);
+  let inv = await getInventory(user, leaseIdFrom(req));
   if (inv.entreeLockedAt) throw new HttpError(409, "Déjà signé et verrouillé");
   const missing = [];
   if (!inv.v["ident.datetime"]) missing.push("date et heure (étape 1)");
@@ -40,7 +41,7 @@ export const POST = route(async (req: Request) => {
     await db.$executeRaw`UPDATE "Inventory" SET "values" = "values" || ${JSON.stringify({ "parties.ownerRep": signerName })}::jsonb WHERE id = ${inv.id}`;
     // la modification invalide une éventuelle signature du locataire déjà posée
     await db.signature.deleteMany({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE" } });
-    inv = await getInventory(user);
+    inv = await getInventory(user, inv.leaseId);
   }
 
   if (!onFile) await db.user.update({ where: { id: party.id }, data: { initialsPng } });
