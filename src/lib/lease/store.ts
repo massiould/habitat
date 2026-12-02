@@ -25,15 +25,17 @@ export const isLegacyLease = (l: Pick<Lease, "tenantFields">) => Object.keys((l.
 export async function loadLeaseView(id: string): Promise<LeaseView> {
   const l = await db.lease.findUnique({
     where: { id },
-    include: { property: { select: { accountId: true } }, tenants: { orderBy: [{ position: "asc" }, { userId: "asc" }] } },
+    include: { property: { select: { accountId: true } }, tenants: { include: { user: { select: { active: true } } }, orderBy: [{ position: "asc" }, { userId: "asc" }] } },
   });
   if (!l) throw new HttpError(404, "Aucun bail");
   const { property, tenants: rows, ...lease } = l;
+  // bail repris : l'unique compte actif porte la signature locataire ; sinon indéterminé (null)
+  const activeRows = rows.length === 1 ? rows : rows.filter((r) => r.user.active);
   const owner = (l.ownerFields ?? {}) as Record<string, string>;
   const tenant = (l.tenantFields ?? {}) as Record<string, string>;
   const c = l.conditions as LeaseConditions;
   const tenants: TenantParty[] = isLegacyLease(l)
-    ? [{ userId: rows.length === 1 ? rows[0].userId : null, name: c.tenantName ?? "", fields: tenant, position: rows[0]?.position ?? 0 }]
+    ? [{ userId: activeRows.length === 1 ? activeRows[0].userId : null, name: c.tenantName ?? "", fields: tenant, position: rows[0]?.position ?? 0 }]
     : rows.map((r) => ({ userId: r.userId, name: r.fullName, fields: (r.fields ?? {}) as Record<string, string>, position: r.position }));
   return { ...lease, c, owner, tenant, accountId: property.accountId, fields: { ...owner, ...tenant }, tenants };
 }

@@ -66,6 +66,14 @@ export type LeaseConditions = {
   parkingNumber: string;
 };
 
+/** Clés de LeaseConditions (liste statique : le type seul ne survit pas à l'exécution). */
+export const CONDITION_KEYS: readonly (keyof LeaseConditions)[] = Object.keys({
+  ownerName: 0, ownerBirth: 0, ownerCity: 0, tenantName: 0, dwellingSummary: 0, address: 0, localisation: 0, housingType: 0,
+  legalRegime: 0, constructionPeriod: 0, surface: 0, mainRooms: 0, otherParts: 0, hotWater: 0, privateAccessories: 0,
+  commonParts: 0, itTech: 0, rent: 0, rentWords: 0, charges: 0, total: 0, deposit: 0, depositWords: 0, irlQuarter: 0,
+  irlValue: 0, irlPublished: 0, edlAddress: 0, edlLocalisation: 0, edlDescription: 0, tenantAddressInPlace: 0, parkingNumber: 0,
+} satisfies Record<keyof LeaseConditions, 0>) as (keyof LeaseConditions)[];
+
 export type Block =
   | { kind: "p"; text: string }
   | { kind: "h"; text: string }
@@ -170,7 +178,7 @@ export function leaseSections(
         ),
         {
           kind: "p",
-          text: "Ci-après dénommés respectivement « le bailleur » et « le locataire ». Le présent bail est conclu directement entre les parties, sans intermédiaire ni mandataire.",
+          text: `Ci-après dénommés respectivement « le bailleur » et « ${coloc ? "les locataires" : "le locataire"} ». Le présent bail est conclu directement entre les parties, sans intermédiaire ni mandataire.`,
         },
       ],
     },

@@ -45,7 +45,7 @@ export const POST = route(async (req: Request) => {
       address: inv.c.edlAddress,
       steps,
       buttonLabel: appUrl ? "Relire et signer l'état des lieux" : undefined,
-      buttonUrl: appUrl ? `${appUrl}/etat-des-lieux` : undefined,
+      buttonUrl: appUrl ? `${appUrl}/etat-des-lieux?bail=${inv.leaseId}` : undefined,
       paragraphs: ["Pour toute question, contactez directement votre bailleur."],
     });
     try {

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getLease } from "@/lib/lease/store";
 import { invalidateSignatures } from "@/lib/signing";
+import { CONDITION_KEYS } from "@/lib/lease/template";
 import { leaseIdFrom } from "@/lib/lease-param";
 
 export const PATCH = route(async (req: Request) => {
@@ -14,7 +15,7 @@ export const PATCH = route(async (req: Request) => {
   if (solidarity !== undefined && typeof solidarity !== "boolean") throw new HttpError(422, "Solidarité : oui ou non");
   const next = { ...lease.c } as Record<string, string>;
   for (const [k, v] of Object.entries(rest)) {
-    if (!(k in next)) throw new HttpError(400, `Champ inconnu : ${k}`);
+    if (!(CONDITION_KEYS as readonly string[]).includes(k)) throw new HttpError(400, `Champ inconnu : ${k}`);
     next[k] = String(v ?? "");
   }
   await db.lease.update({ where: { id: lease.id }, data: { conditions: next, ...(solidarity === undefined ? {} : { solidarity }) } });

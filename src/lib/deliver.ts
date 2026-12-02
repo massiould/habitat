@@ -21,7 +21,7 @@ export type Recipient = { email: string; name: string };
 /** Envoie le PDF par email, un message personnalisé par destinataire (pièce jointe, ou renvoi vers le site s'il est trop lourd). */
 export async function emailPdf(
   deps: Deps,
-  p: { to: Recipient[]; subject: string; lead: string; address: string; paragraphs: string[]; filename: string; bytes: Uint8Array },
+  p: { to: Recipient[]; subject: string; lead: string; address: string; paragraphs: string[]; filename: string; bytes: Uint8Array; leaseId?: string },
 ) {
   const seen = new Set<string>();
   const recipients = p.to.filter((r) => {
@@ -41,7 +41,7 @@ export async function emailPdf(
       lead: p.lead,
       address: p.address,
       buttonLabel: appUrl ? "Accéder à mon espace" : undefined,
-      buttonUrl: appUrl ? `${appUrl}/login` : undefined,
+      buttonUrl: appUrl ? `${appUrl}/login${p.leaseId ? `?bail=${encodeURIComponent(p.leaseId)}` : ""}` : undefined,
       paragraphs: [
         attach
           ? "Le document signé est joint à ce message au format PDF. Il reste aussi téléchargeable à tout moment depuis votre espace."

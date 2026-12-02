@@ -146,7 +146,7 @@ async function sendReceipt(r: RentReceipt, lease: LeaseView, bytes: Uint8Array, 
     lead: `Votre bailleur a bien reçu votre paiement de ${euros(r.rentCents + r.chargesCents)} pour ${label}. Votre quittance de loyer est jointe à ce message.`,
     address: lease.c.address,
     buttonLabel: appUrl ? "Voir mes quittances" : undefined,
-    buttonUrl: appUrl ? `${appUrl}/quittances` : undefined,
+    buttonUrl: appUrl ? `${appUrl}/quittances?bail=${lease.id}` : undefined,
     paragraphs: [
       "Elle reste téléchargeable à tout moment depuis votre espace. Conservez-la : elle peut vous être demandée (CAF, dossier de location, impôts…).",
     ],

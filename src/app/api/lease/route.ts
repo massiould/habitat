@@ -38,7 +38,7 @@ export const GET = route(async (req: Request) => {
       TENANTS: tenantMissing,
     },
     sections: sectionsOf(lease),
-    tenants: await tenantAccounts(lease),
+    tenants: user.role === "OWNER" ? await tenantAccounts(lease) : lease.tenants.map((t) => ({ userId: t.userId, name: t.name })),
     signatures: sigs.map((s) => ({ role: s.role, userId: s.userId, signerName: s.signerName, signedAt: s.signedAt })),
   });
 });

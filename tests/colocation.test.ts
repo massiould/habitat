@@ -37,6 +37,11 @@ import { POST as signLease } from "@/app/api/lease/sign/route";
 import { POST as ownerSignEdl } from "@/app/api/inventory/sign/route";
 import { POST as tenantSignEdl } from "@/app/api/inventory/tenant-sign/route";
 import { POST as remind } from "@/app/api/inventory/remind/route";
+import { POST as createProperty } from "@/app/api/properties/route";
+import { POST as addUnitRoute } from "@/app/api/properties/[id]/units/route";
+import { POST as finalizeLeaseRoute } from "@/app/api/lease/finalize/route";
+import { POST as finalizeInvRoute } from "@/app/api/inventory/finalize/route";
+import { missingInitialsMessage } from "@/lib/auth";
 import { inviteTenant } from "@/lib/auth";
 import { leaseContent } from "@/lib/lease/store";
 import { leaseSections, type LeaseConditions } from "@/lib/lease/template";
@@ -249,4 +254,120 @@ test("bail repris : la signature TENANT existante (userId null) compte, et le co
   expect(leaseContent(view).tenantFields).toEqual(tenantFields);
   // une colocation n'accepte pas une signature sans locataire désigné
   expect(await allSigned("LEASE", lease.id, ["u1", "u2"])).toBe(false);
+});
+
+const anyReq = (method: string, body?: unknown) => json(method, "http://x/api", body);
+
+test("I-1 : un bail créé depuis un bien accepte la modification d'une condition (surface)", async () => {
+  const a = await makeAccount("a");
+  as(a.owner);
+  const { id: pid } = await (await createProperty(anyReq("POST", { label: "Studio Test", address: "1 rue du Test", rentalMode: "ENTIER", defaultLeaseType: "MEUBLE" }))).json();
+  const { id } = await (await createLease(anyReq("POST", {}), { params: Promise.resolve({ id: pid }) })).json();
+  const r = await patchConditions(json("PATCH", url("/api/lease/conditions", id), { surface: "40 m²" }));
+  expect(r.status).toBe(200);
+  expect(((await db.lease.findUniqueOrThrow({ where: { id } })).conditions as Record<string, string>).surface).toBe("40 m²");
+  expect((await patchConditions(json("PATCH", url("/api/lease/conditions", id), { inconnu: "x" }))).status).toBe(400);
+});
+
+test("I-2 : un locataire ne reçoit ni email, ni état de vérification, ni mot de passe des autres", async () => {
+  const c = await coloc();
+  as(c.alice);
+  const body = await (await getLeaseRoute(new Request(url("/api/lease", c.id)))).json();
+  expect(body.tenants).toEqual([
+    { userId: c.alice.id, name: "Alice Martin" },
+    { userId: c.bob.id, name: "Bob Durand" },
+  ]);
+  const raw = JSON.stringify(body.tenants);
+  for (const k of ["email", "emailVerified", "ownPassword"]) expect(raw).not.toContain(k);
+  as(c.owner);
+  const owner = await (await getLeaseRoute(new Request(url("/api/lease", c.id)))).json();
+  expect(Object.keys(owner.tenants[0]).sort()).toEqual(["email", "emailVerified", "name", "ownPassword", "userId"]);
+});
+
+test("I-3 : bail repris avec un locataire actif et un inactif, la signature désigne l'actif", async () => {
+  const lease = await seed(example);
+  await db.lease.update({ where: { id: lease.id }, data: { tenantFields: { tenantEmail: "repris@exemple.test" } } });
+  const active = await db.user.create({ data: { username: "actif", passwordHash: "x", role: "TENANT" } });
+  const gone = await db.user.create({ data: { username: "ancien", passwordHash: "x", role: "TENANT", active: false } });
+  await db.leaseTenant.create({ data: { leaseId: lease.id, userId: gone.id } });
+  await db.leaseTenant.create({ data: { leaseId: lease.id, userId: active.id } });
+  expect((await viewOf(lease.id)).tenants.map((t) => t.userId)).toEqual([active.id]);
+  // deux actifs : indéterminé
+  await db.user.update({ where: { id: gone.id }, data: { active: true } });
+  expect((await viewOf(lease.id)).tenants.map((t) => t.userId)).toEqual([null]);
+});
+
+test("changer les locataires efface les signatures de l'état des lieux d'entrée tant qu'il n'est pas verrouillé", async () => {
+  const c = await coloc();
+  const inv = await db.inventory.findFirstOrThrow({ where: { leaseId: c.id } });
+  const mk = (role: "OWNER" | "TENANT", userId: string | null) =>
+    db.signature.create({ data: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE", role, userId, signerName: "X", mention: "m", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h" } });
+  await mk("OWNER", null);
+  await mk("TENANT", c.alice.id);
+  await inviteTenant({ id: c.id }, { fullName: "Chloé Petit", email: "chloe@exemple.test" });
+  expect(await db.signature.count({ where: { docType: "INVENTORY", docId: inv.id } })).toBe(0);
+  // verrouillé : les signatures restent
+  await mk("OWNER", null);
+  await db.inventory.update({ where: { id: inv.id }, data: { entreeLockedAt: new Date() } });
+  await inviteTenant({ id: c.id }, { fullName: "Denis Roux", email: "denis@exemple.test" });
+  expect(await db.signature.count({ where: { docType: "INVENTORY", docId: inv.id } })).toBe(1);
+});
+
+test("colocation : le texte du bail dit « les locataires »", () => {
+  const c = example.conditions as LeaseConditions;
+  const tenants = [
+    { userId: "u1", name: "Alice Martin", fields: {}, position: 1 },
+    { userId: "u2", name: "Bob Durand", fields: {}, position: 2 },
+  ];
+  const text = JSON.stringify(leaseSections(c, OWNER_FIELDS, tenants, { solidarity: false }));
+  expect(text).toContain("« le bailleur » et « les locataires »");
+  expect(text).not.toContain("et « le locataire »");
+});
+
+test("les liens des emails portent ?bail=<id> (rappel EDL, quittance, bail signé)", async () => {
+  vi.stubEnv("APP_URL", "https://app.exemple.test");
+  try {
+    const c = await coloc();
+    await fill(c.id);
+    as(c.owner);
+    expect((await remind(json("POST", url("/api/inventory/remind", c.id), {}))).status).toBe(200);
+    expect(mails.at(-1)!.html).toContain(`https://app.exemple.test/etat-des-lieux?bail=${c.id}`);
+    const l = await db.lease.findUniqueOrThrow({ where: { id: c.id } });
+    await db.lease.update({ where: { id: c.id }, data: { lockedAt: new Date(), conditions: { ...(l.conditions as object), rent: "500,00", charges: "20,00" } } });
+    await issueReceipt(await viewOf(c.id), { period: "2026-11", paidOn: "2026-11-05" });
+    expect(mails.at(-1)!.html).toContain(`https://app.exemple.test/quittances?bail=${c.id}`);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("finalisation d'une colocation : le 409 nomme les locataires en attente", async () => {
+  const c = await coloc();
+  await fill(c.id);
+  as(c.owner);
+  await sign(c.id);
+  const r = await finalizeLeaseRoute(json("POST", url("/api/lease/finalize", c.id), {}));
+  expect(r.status).toBe(409);
+  expect((await r.json()).error).toBe("En attente de : Alice Martin, Bob Durand");
+  const e = await finalizeInvRoute(json("POST", url("/api/inventory/finalize", c.id), {}));
+  expect(e.status).toBe(409);
+  expect((await e.json()).error).toBe("En attente de : le bailleur, Alice Martin, Bob Durand");
+  const lease = await viewOf(c.id);
+  expect(missingInitialsMessage(lease, { OWNER: PNG, TENANTS: [PNG, null] })).toBe("En attente des initiales de : Bob Durand");
+  expect(missingInitialsMessage({ tenants: [lease.tenants[0]] }, { OWNER: PNG, TENANTS: [null] })).toBe("Le locataire doit d'abord ajouter ses initiales");
+});
+
+test("une chambre ne reçoit pas un second bail en cours (409), sauf si le premier est signé", async () => {
+  const a = await makeAccount("a");
+  as(a.owner);
+  const { id: pid } = await (await createProperty(anyReq("POST", { label: "Coloc Test", address: "", rentalMode: "CHAMBRES", defaultLeaseType: "MEUBLE" }))).json();
+  const ctx = { params: Promise.resolve({ id: pid }) };
+  const { id: unitId } = await (await addUnitRoute(anyReq("POST", { label: "Chambre 1" }), ctx)).json();
+  const first = await createLease(anyReq("POST", { unitId }), ctx);
+  expect(first.status).toBe(200);
+  const again = await createLease(anyReq("POST", { unitId }), ctx);
+  expect(again.status).toBe(409);
+  expect((await again.json()).error).toBe("Cette chambre a déjà un bail en cours");
+  await db.lease.update({ where: { id: (await first.json()).id }, data: { lockedAt: new Date() } });
+  expect((await createLease(anyReq("POST", { unitId }), ctx)).status).toBe(200);
 });

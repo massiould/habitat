@@ -159,11 +159,12 @@ export async function createLease(actor: Actor, propertyId: string, unitId: unkn
     unit = typeof unitId === "string" ? (p.units.find((u) => u.id === unitId) ?? null) : null;
     if (!unit) throw new HttpError(422, "Choisissez une chambre de ce bien");
   } else if (unitId !== undefined && unitId !== null) throw new HttpError(422, "Ce bien se loue en entier : pas de chambre");
+  if (unit && (await db.lease.count({ where: { unitId: unit.id, lockedAt: null } }))) throw new HttpError(409, "Cette chambre a déjà un bail en cours");
   const owner = (p.owner ?? {}) as Partial<PropertyOwner>;
   const description = (p.description ?? {}) as Partial<Record<DescriptionKey, string>>;
   const summary = description.dwellingSummary ?? "";
   const conditions = {
-    ...description,
+    ...Object.fromEntries(DESCRIPTION_KEYS.map((k) => [k, description[k] ?? ""])),
     ...(unit ? { dwellingSummary: summary ? `${unit.label} — ${summary}` : unit.label } : {}),
     ownerName: owner.ownerName ?? "",
     ownerBirth: owner.ownerBirth ?? "",

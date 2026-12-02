@@ -93,6 +93,14 @@ export async function partiesInitials(lease: Pick<LeaseView, "accountId" | "tena
 export const allInitials = (ini: { OWNER: string | null; TENANTS: (string | null)[] }) =>
   !!ini.OWNER && ini.TENANTS.length > 0 && ini.TENANTS.every(Boolean);
 
+/** Message 409 quand des initiales manquent : nomme les locataires concernés s'ils sont plusieurs. */
+export function missingInitialsMessage(lease: Pick<LeaseView, "tenants">, ini: { OWNER: string | null; TENANTS: (string | null)[] }): string {
+  if (!ini.OWNER) return "Ajoutez d'abord vos initiales (tableau de bord)";
+  if (lease.tenants.length <= 1) return "Le locataire doit d'abord ajouter ses initiales";
+  const names = lease.tenants.filter((_, i) => !ini.TENANTS[i]).map((t) => t.name || "locataire");
+  return `En attente des initiales de : ${names.join(", ")}`;
+}
+
 export type TenantContact = { userId: string | null; name: string; email: string; fields: Record<string, string> };
 
 /** Email de chaque locataire : celui vérifié sur son compte, sinon celui saisi dans le bail (vide si aucun). */
@@ -180,6 +188,9 @@ async function syncTenants(tx: Tx, leaseId: string): Promise<void> {
   const names = rows.map((r) => r.fullName.trim()).filter(Boolean);
   if (names.length || rows.length === 0) await tx.lease.update({ where: { id: leaseId }, data: { conditions: { ...c, tenantName: joinNames(names) } } });
   await tx.signature.deleteMany({ where: { docType: "LEASE", docId: leaseId, phase: null } });
+  // la liste des locataires change : leurs signatures de l'état des lieux d'entrée ne valent plus
+  const inv = await tx.inventory.findFirst({ where: { leaseId }, select: { id: true, entreeLockedAt: true } });
+  if (inv && !inv.entreeLockedAt) await tx.signature.deleteMany({ where: { docType: "INVENTORY", docId: inv.id, phase: "ENTREE" } });
 }
 
 export type Invitation = { userId: string; username: string | null; password: string | null; existing: boolean };

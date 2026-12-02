@@ -58,6 +58,7 @@ async function sendInventory(inv: InventoryView, bytes: Uint8Array, deps: Deps) 
       "Rappel : le locataire peut demander à compléter l'état des lieux dans les 10 jours suivant l'entrée, et pendant le premier mois de chauffe pour les éléments de chauffage.",
     ],
     filename: "État des lieux d'entrée.pdf",
+    leaseId: inv.leaseId,
     bytes,
   });
 }

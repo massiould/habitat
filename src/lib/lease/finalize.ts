@@ -62,6 +62,7 @@ async function sendLease(lease: LeaseView, bytes: Uint8Array, deps: Deps) {
     address: lease.c.address,
     paragraphs: ["Annexes jointes : notice d'information, diagnostic de performance énergétique et état des risques. Conservez ce document : il fait foi entre les parties."],
     filename: "Contrat de location.pdf",
+    leaseId: lease.id,
     bytes,
   });
 }

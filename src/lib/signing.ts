@@ -70,6 +70,15 @@ export async function signaturesOf(docType: DocType, docId: string, phase?: Phas
   return db.signature.findMany({ where: { docType, docId, phase: phase ?? null }, orderBy: { signedAt: "asc" } });
 }
 
+/** Message 409 des signatures manquantes : nomme les parties en attente quand il y a plusieurs locataires. */
+export async function missingSignaturesMessage(docType: DocType, docId: string, tenants: { userId: string | null; name: string }[], phase?: Phase): Promise<string> {
+  const sigs = await signaturesOf(docType, docId, phase);
+  const waiting: string[] = [];
+  if (!sigs.some((s) => s.role === "OWNER")) waiting.push("le bailleur");
+  for (const t of tenants) if (!tenantSignature(sigs, t.userId, tenants.length === 1)) waiting.push(t.name || "locataire");
+  return tenants.length > 1 && waiting.length ? `En attente de : ${waiting.join(", ")}` : "Toutes les signatures sont nécessaires";
+}
+
 /** Signé par le bailleur et par chacun des locataires. */
 export async function allSigned(docType: DocType, docId: string, tenantIds: (string | null)[], phase?: Phase): Promise<boolean> {
   const sigs = await signaturesOf(docType, docId, phase);

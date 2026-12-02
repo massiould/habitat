@@ -42,7 +42,8 @@ export default function AdminPage() {
 
   async function saveCondition(k: string, v: string) {
     if (!lease || lease.conditions[k] === v) return;
-    await fetch(withLease("/api/lease/conditions", leaseId), { method: "PATCH", body: JSON.stringify({ [k]: v }) });
+    const r = await fetch(withLease("/api/lease/conditions", leaseId), { method: "PATCH", body: JSON.stringify({ [k]: v }) });
+    if (!r.ok) alert(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Enregistrement impossible");
     await load();
   }
 
