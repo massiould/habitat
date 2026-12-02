@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { DESCRIPTION_KEYS, OWNER_KEYS } from "@/lib/property";
 import { LABELS, OWNER_LABELS } from "@/lib/lease/labels";
+import InventoryTemplateEditor from "@/components/InventoryTemplateEditor";
+import { STARTER_STRUCTURE, type InventoryStructure, type Room } from "@/lib/inventory/template";
 
 type Unit = { id: string; label: string; description: string; rooms: unknown };
 type Property = {
@@ -13,6 +16,7 @@ type Property = {
   rentalMode: "ENTIER" | "CHAMBRES";
   owner: Record<string, string>;
   description: Record<string, string>;
+  inventoryTemplate: InventoryStructure | null;
   units: Unit[];
   leases: { id: string; unitId: string | null; status: "BROUILLON" | "SIGNE"; tenantNames: string }[];
 };
@@ -66,7 +70,7 @@ export default function BienPage() {
 
   return (
     <AppShell title={p.label} active="biens" role="OWNER">
-      <a href="/biens" className="link text-sm">← Mes biens</a>
+      <Link href="/biens" className="link text-sm">← Mes biens</Link>
       {message && <p className={`notice ${message.ok ? "notice-ok" : "notice-warn"}`} role="status">{message.text}</p>}
 
       <section className="card flex flex-col gap-4">
@@ -110,6 +114,21 @@ export default function BienPage() {
       {p.rentalMode === "CHAMBRES" && <UnitsCard p={p} base={base} send={send} />}
 
       <section className="card flex flex-col gap-3">
+        <h2 className="card-title">État des lieux</h2>
+        <p className="text-sm muted">
+          Structure proposée pour les nouveaux baux de ce bien. Les états des lieux déjà créés ne changent pas.
+          {p.inventoryTemplate ? "" : " Modèle de départ affiché : enregistrez pour le personnaliser."}
+        </p>
+        <InventoryTemplateEditor
+          mode="full"
+          initial={p.inventoryTemplate ?? STARTER_STRUCTURE}
+          onSave={(structure) => send(`${base}/inventory-template`, "PUT", { structure }, true)}
+        />
+      </section>
+
+      <AnnexesCard base={base} setMessage={setMessage} />
+
+      <section className="card flex flex-col gap-3">
         <h2 className="card-title">Baux</h2>
         {p.leases.length === 0 && <p className="text-sm muted">Aucun bail pour ce bien.</p>}
         <ul className="flex flex-col gap-2">
@@ -150,6 +169,16 @@ function UnitsCard({ p, base, send }: { p: Property; base: string; send: (url: s
               <input defaultValue={u.description} maxLength={500} onBlur={(e) => e.target.value !== u.description && send(`${base}/units`, "PATCH", { id: u.id, description: e.target.value })} />
             </label>
           </div>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">Pièces de la chambre</summary>
+            <div className="pt-3">
+              <InventoryTemplateEditor
+                mode="rooms"
+                initial={(Array.isArray(u.rooms) ? u.rooms : []) as Room[]}
+                onSave={(rooms) => send(`${base}/inventory-template`, "PUT", { unitId: u.id, rooms }, true)}
+              />
+            </div>
+          </details>
           <button
             className="btn self-start"
             disabled={hasLease(u.id)}
@@ -172,6 +201,87 @@ function UnitsCard({ p, base, send }: { p: Property; base: string; send: (url: s
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Ex. Chambre 1" />
         </label>
         <button className="btn-primary" disabled={!name.trim()}>Ajouter</button>
+      </form>
+    </section>
+  );
+}
+
+function AnnexesCard({ base, setMessage }: { base: string; setMessage: (m: { ok: boolean; text: string } | null) => void }) {
+  const [annexes, setAnnexes] = useState<{ id: string; title: string; position: number }[] | null>(null);
+  const [title, setTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await fetch(`${base}/annexes`, { cache: "no-store" });
+    if (r.ok) setAnnexes((await r.json()).annexes);
+  }, [base]);
+  useEffect(() => {
+    load().catch(() => {});
+  }, [load]);
+
+  async function call(init: RequestInit, okText: string) {
+    setMessage(null);
+    setBusy(true);
+    try {
+      const r = await fetch(`${base}/annexes`, init);
+      if (!r.ok) return setMessage({ ok: false, text: (await r.json().catch(() => null))?.error ?? "Opération impossible." });
+      setMessage({ ok: true, text: okText });
+      await load();
+      return true;
+    } catch {
+      setMessage({ ok: false, text: "Opération impossible. Réessayez." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card flex flex-col gap-3">
+      <h2 className="card-title">Annexes</h2>
+      <p className="text-sm muted">PDF joints à la suite de chaque bail signé de ce bien (notice d&apos;information, diagnostics…). Un bail déjà signé garde ses annexes.</p>
+      {annexes && annexes.length === 0 && <p className="text-sm muted">Aucune annexe.</p>}
+      <ul className="flex flex-col gap-2">
+        {annexes?.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-sm">{a.position}. {a.title}</span>
+            <span className="flex gap-2">
+              <a className="btn" href={`/api/annexes/${encodeURIComponent(a.id)}/download`}>Télécharger</a>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => confirm(`Retirer l'annexe « ${a.title} » des prochains baux ?`) && call({ method: "DELETE", headers: json, body: JSON.stringify({ id: a.id }) }, "Annexe retirée.")}
+              >
+                Supprimer
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!file) return;
+          const body = new FormData();
+          body.set("title", title);
+          body.set("file", file);
+          if (await call({ method: "POST", body }, "Annexe ajoutée.")) {
+            setTitle("");
+            setFile(null);
+            (e.target as HTMLFormElement).reset();
+          }
+        }}
+      >
+        <label className="field">
+          <span>Titre</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Ex. Notice d'information" />
+        </label>
+        <label className="field">
+          <span>Fichier PDF (10 Mo au plus)</span>
+          <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </label>
+        <button className="btn-primary self-start" disabled={busy || !file || !title.trim()}>Ajouter l&apos;annexe</button>
       </form>
     </section>
   );

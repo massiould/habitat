@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
 
 export default function NouveauBienPage() {
@@ -66,7 +67,7 @@ export default function NouveauBienPage() {
         </label>
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary" disabled={busy || !label.trim()}>Créer le bien</button>
-          <a href="/biens" className="btn">Annuler</a>
+          <Link href="/biens" className="btn">Annuler</Link>
         </div>
       </form>
     </AppShell>

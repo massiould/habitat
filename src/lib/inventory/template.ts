@@ -1,4 +1,5 @@
 // Structure de l'état des lieux contradictoire et de l'inventaire du mobilier.
+import { HttpError } from "../http";
 
 export type Grade = "N" | "B" | "U" | "M";
 export const GRADES: { code: Grade; label: string; hint: string }[] = [
@@ -169,3 +170,82 @@ export function roomTitle(room: Room, parking: string): string {
 
 /** Bloc photo « Mobilier et équipements » */
 export const FURNITURE_SECTION = "furniture";
+
+// ---------- validation d'une structure saisie par le bailleur ----------
+
+const KEY_RE = /^[a-z0-9-]{1,30}$/;
+const MAX_TEXT = 120;
+
+function bad(message: string): never {
+  throw new HttpError(422, message);
+}
+
+function title(v: unknown, what: string): string {
+  if (typeof v !== "string") bad(`${what} : texte attendu`);
+  const s = v.trim();
+  if (!s) bad(`${what} : champ obligatoire`);
+  if (s.length > MAX_TEXT) bad(`${what} : ${MAX_TEXT} caractères au plus`);
+  return s;
+}
+
+function key(v: unknown, what: string, seen: Set<string>): string {
+  if (typeof v !== "string" || !KEY_RE.test(v)) bad(`${what} : clé invalide (minuscules, chiffres et tirets, 30 caractères au plus)`);
+  if (seen.has(v)) bad(`${what} : clé en double « ${v} »`);
+  seen.add(v);
+  return v;
+}
+
+function list(v: unknown, what: string, min: number, max: number): unknown[] {
+  if (!Array.isArray(v)) bad(`${what} : liste attendue`);
+  if (v.length < min) bad(`${what} : au moins ${min} requis`);
+  if (v.length > max) bad(`${what} : ${max} au plus`);
+  return v;
+}
+
+function obj(v: unknown, what: string): Record<string, unknown> {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) bad(`${what} : objet attendu`);
+  return v as Record<string, unknown>;
+}
+
+/** Pièces : 1 à 30, chacune avec 1 à 40 éléments, clés uniques. Renvoie 422 sinon. */
+export function checkRooms(rooms: unknown): Room[] {
+  const seen = new Set<string>();
+  return list(rooms, "Pièces", 1, 30).map((r, i) => {
+    const o = obj(r, `Pièce ${i + 1}`);
+    const t = title(o.title, `Pièce ${i + 1} : titre`);
+    return {
+      key: key(o.key, `Pièce « ${t} »`, seen),
+      title: t,
+      elements: list(o.elements, `Pièce « ${t} » : éléments`, 1, 40).map((e) => title(e, `Pièce « ${t} » : élément`)),
+    };
+  });
+}
+
+/** Structure d'état des lieux saisie par le bailleur : renvoie la structure nettoyée, ou 422. */
+export function checkStructure(s: unknown): InventoryStructure {
+  const o = obj(s, "Structure");
+  const furnitureKeys = new Set<string>();
+  return {
+    meters: list(o.meters, "Compteurs", 0, 20).map((m) => title(m, "Compteur")),
+    keys: list(o.keys, "Clés", 0, 20).map((k) => title(k, "Clé remise")),
+    rooms: checkRooms(o.rooms),
+    furniture: list(o.furniture, "Mobilier", 0, 120).map((f, i) => {
+      const l = obj(f, `Mobilier ${i + 1}`);
+      return {
+        key: key(l.key, `Mobilier ${i + 1}`, furnitureKeys),
+        room: title(l.room, `Mobilier ${i + 1} : pièce`),
+        label: title(l.label, `Mobilier ${i + 1} : libellé`),
+        mandatory: l.mandatory === true,
+      };
+    }),
+  };
+}
+
+/** Clé « slug » d'un titre, unique parmi `taken` (suffixe -2, -3…) ; `taken` est complété. */
+export function slugKey(text: string, taken: Set<string>): string {
+  const base = text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "") || "piece";
+  let k = base;
+  for (let n = 2; taken.has(k); n++) k = `${base}-${n}`;
+  taken.add(k);
+  return k;
+}

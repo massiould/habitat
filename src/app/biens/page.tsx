@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
 
 type Property = {
@@ -32,7 +33,7 @@ export default function BiensPage() {
   if (!properties) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   return (
     <AppShell title="Mes biens" active="biens" role="OWNER">
-      <a href="/biens/nouveau" className="btn-primary self-start">Ajouter un bien</a>
+      <Link href="/biens/nouveau" className="btn-primary self-start">Ajouter un bien</Link>
       {properties.length === 0 && <p className="notice notice-info">Aucun bien pour l&apos;instant.</p>}
       {properties.map((p) => (
         <section key={p.id} className="card flex flex-col gap-3">
