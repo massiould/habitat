@@ -18,20 +18,20 @@ test("tenant fills exactly 4 fields", () => {
 });
 
 test("lease text has the Visale wording change and empty fields as dots", () => {
-  const text = JSON.stringify(leaseSections(example.conditions, {}));
+  const text = JSON.stringify(leaseSections(example.conditions, {}, [], { solidarity: true }));
   expect(text).toContain("Le visa certifié a été remis au bailleur");
   expect(text).not.toContain("est annexé au présent bail");
   expect(text).toContain("…");
 });
 
 test("annex list has no copropriété extract (not provided)", () => {
-  const text = JSON.stringify(leaseSections(example.conditions, {}));
+  const text = JSON.stringify(leaseSections(example.conditions, {}, [], { solidarity: true }));
   expect(text).not.toContain("extrait du règlement de copropriété");
   expect(text).toContain("transmis séparément.");
 });
 
 test("lease text interpolates values and checkbox choices", () => {
-  const text = JSON.stringify(leaseSections(example.conditions, { iban: "FR76 TEST", heating: "collectif" }));
+  const text = JSON.stringify(leaseSections(example.conditions, { iban: "FR76 TEST", heating: "collectif" }, [], { solidarity: true }));
   expect(text).toContain("FR76 TEST");
   expect(text).toContain("☒ collectif");
   expect(text).toContain("☐ individuel électrique");

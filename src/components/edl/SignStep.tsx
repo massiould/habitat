@@ -5,11 +5,30 @@ import { usePendingPhotos } from "@/components/edl/PhotoBlock";
 import { TextIn } from "@/components/edl/Fields";
 import { useLeaseId, withLease } from "@/components/useLeaseId";
 import type { InvData } from "@/app/edl/page";
+import { tenantSignature } from "@/lib/tenant-signature";
 
 const bare = (n: string) => n.replace(/^(Madame|Monsieur)\s+/, "");
 
-function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" | "TENANT"; defaultName: string; needInitials: boolean; onDone: () => void }) {
+type Choice = { userId: string; name: string; needInitials: boolean };
+
+function SignForm({
+  role,
+  defaultName,
+  needInitials: ownerNeedsInitials,
+  choices = [],
+  onDone,
+}: {
+  role: "OWNER" | "TENANT";
+  defaultName: string;
+  needInitials: boolean;
+  /** locataires qui peuvent signer sur place (colocation : à choisir) */
+  choices?: Choice[];
+  onDone: () => void;
+}) {
   const leaseId = useLeaseId();
+  const [tenantUserId, setTenantUserId] = useState(choices.length === 1 ? choices[0].userId : "");
+  const chosen = choices.find((c) => c.userId === tenantUserId);
+  const needInitials = role === "TENANT" && choices.length > 0 ? !!chosen?.needInitials : ownerNeedsInitials;
   const [name, setName] = useState(defaultName);
   const [mention, setMention] = useState("");
   const [png, setPng] = useState<string | null>(null);
@@ -23,7 +42,15 @@ function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" |
     setErr("");
     const r = await fetch(withLease("/api/inventory/sign", leaseId), {
       method: "POST",
-      body: JSON.stringify({ role, signerName: name, mention, imagePng: png, initialsPng: needInitials ? initialsPng : undefined, tenantPassword: role === "TENANT" ? pw : undefined }),
+      body: JSON.stringify({
+        role,
+        tenantUserId: role === "TENANT" ? tenantUserId || undefined : undefined,
+        signerName: name,
+        mention,
+        imagePng: png,
+        initialsPng: needInitials ? initialsPng : undefined,
+        tenantPassword: role === "TENANT" ? pw : undefined,
+      }),
     });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
@@ -35,6 +62,24 @@ function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" |
   return (
     <div className="card flex flex-col gap-3">
       <p className="font-semibold">{role === "OWNER" ? "Signature du bailleur (ou de son représentant)" : "Signature du locataire"}</p>
+      {role === "TENANT" && choices.length > 1 && (
+        <label className="field">
+          <span>Locataire qui signe</span>
+          <select
+            value={tenantUserId}
+            onChange={(e) => {
+              setTenantUserId(e.target.value);
+              const c = choices.find((x) => x.userId === e.target.value);
+              if (c) setName(bare(c.name));
+            }}
+          >
+            <option value="">— choisir —</option>
+            {choices.map((c) => (
+              <option key={c.userId} value={c.userId}>{c.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>Nom et prénom du signataire</span>
         <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -57,7 +102,7 @@ function SignForm({ role, defaultName, needInitials, onDone }: { role: "OWNER" |
         </div>
       )}
       {err && <p className="text-sm text-red-700">{err}</p>}
-      <button className="btn-primary" disabled={busy || !png || !mention || !name || (role === "TENANT" && !pw) || (needInitials && !initialsPng)} onClick={submit}>
+      <button className="btn-primary" disabled={busy || !png || !mention || !name || (role === "TENANT" && (!pw || (choices.length > 0 && !tenantUserId))) || (needInitials && !initialsPng)} onClick={submit}>
         {busy ? (role === "TENANT" ? "Signature et création du PDF…" : "Envoi…") : "Signer"}
       </button>
     </div>
@@ -96,7 +141,12 @@ export default function SignStep({
     s.furniture.filter((f) => !values[`furn.${f.key}.entree`]).length;
   const roomsWithoutPhoto = s.rooms.filter((r) => !data.photos.some((p) => p.sectionKey === r.key)).map((r) => data.roomTitles[r.key]);
   const ownerSig = data.signatures.find((x) => x.role === "OWNER");
-  const tenantSig = data.signatures.find((x) => x.role === "TENANT");
+  const tenants = data.tenants ?? [];
+  const single = tenants.length <= 1;
+  // locataires qui n'ont pas encore signé (chacun signe pour lui-même)
+  const waiting: Choice[] = tenants.flatMap((t, i) =>
+    t.userId && !tenantSignature(data.signatures, t.userId, single) ? [{ userId: t.userId, name: t.name, needInitials: !data.initials?.TENANTS?.[i] }] : [],
+  );
   const blocked = pending > 0 || photosPending > 0;
   const missingBasics = !values["ident.datetime"] || !values["sign.entree.place"];
   const done = async () => {
@@ -121,13 +171,20 @@ export default function SignStep({
 
       {blocked || missingBasics ? null : !ownerSig ? (
         <SignForm role="OWNER" defaultName={values["parties.ownerRep"] || bare(data.parties.owner)} needInitials={!data.initials?.OWNER} onDone={done} />
-      ) : !tenantSig ? (
+      ) : waiting.length > 0 ? (
         <>
           <p className="rounded-lg bg-blue-50 p-3 text-sm">
             Bailleur : signé par {ownerSig.signerName} ✓<br />
-            <b>Passez maintenant le téléphone au locataire.</b>
+            <b>{single ? "Passez maintenant le téléphone au locataire." : `Passez maintenant le téléphone à chaque locataire (${waiting.length} en attente).`}</b>
           </p>
-          <SignForm role="TENANT" defaultName={bare(data.parties.tenant)} needInitials={!data.initials?.TENANT} onDone={done} />
+          <SignForm
+            key={waiting.map((w) => w.userId).join()}
+            role="TENANT"
+            defaultName={single ? bare(data.parties.tenant) : waiting.length === 1 ? bare(waiting[0].name) : ""}
+            needInitials={!data.initials?.TENANT}
+            choices={waiting}
+            onDone={done}
+          />
         </>
       ) : null}
     </div>

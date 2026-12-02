@@ -28,6 +28,7 @@ export const POST = route(async (req: Request) => {
     docId: inv.id,
     phase: "ENTREE",
     role: "TENANT",
+    userId: user.id,
     signerName,
     mention: "Certifié exact",
     imagePng,

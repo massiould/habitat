@@ -11,12 +11,14 @@ type LeaseData = {
   locked: boolean;
   hasPdf: boolean;
   conditions: Record<string, string>;
-  missing: { OWNER: string[]; TENANT: string[] };
+  missing: { OWNER: string[]; TENANT: string[]; TENANTS: { name: string; fields: string[] }[] };
   fieldDefs: { key: string; filledBy: "OWNER" | "TENANT"; required: boolean }[];
   myInitials: boolean;
+  solidarity: boolean;
+  tenants: { userId: string | null; name: string }[];
   signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
 };
-type InvSummary = { locked: boolean; hasPdf: boolean; photos: number; signatures: { role: string }[] } | null;
+type InvSummary = { locked: boolean; hasPdf: boolean; photos: number; tenants: number; signatures: { role: string }[] } | null;
 
 export default function AdminPage() {
   const leaseId = useLeaseId();
@@ -46,11 +48,16 @@ export default function AdminPage() {
 
   if (multi) return <LeaseChooser />;
   if (!lease) return <Loading />;
-  const signed = (r: string) => lease.signatures.some((s) => s.role === r);
   const ownerDone = lease.missing.OWNER.length === 0;
-  const tenantDone = lease.missing.TENANT.length === 0;
+  // chaque locataire remplit ses propres champs
+  const tenantsMissing = lease.missing.TENANTS.filter((t) => t.fields.length > 0);
+  const tenantDone = lease.tenants.length > 0 && tenantsMissing.length === 0;
   const req = (r: "OWNER" | "TENANT") => lease.fieldDefs.filter((f) => f.filledBy === r && f.required).length;
+  const tenantFilled = lease.missing.TENANTS.reduce((n, t) => n + req("TENANT") - t.fields.length, 0);
   const sigCount = lease.signatures.length;
+  const parties = 1 + lease.tenants.length;
+  const coloc = lease.tenants.length > 1;
+  const invParties = 1 + (inv?.tenants ?? 1);
 
   return (
     <AppShell title="Tableau de bord" active="admin" role="OWNER">
@@ -65,17 +72,37 @@ export default function AdminPage() {
         </div>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <StatTile label="Vous" value={`${req("OWNER") - lease.missing.OWNER.length}/${req("OWNER")}`} tone={ownerDone ? "ok" : "warn"} />
-          <StatTile label="Locataire" value={`${req("TENANT") - lease.missing.TENANT.length}/${req("TENANT")}`} tone={tenantDone ? "ok" : "warn"} />
-          <StatTile label="Signatures" value={`${sigCount}/2`} tone={sigCount === 2 ? "ok" : "info"} />
+          <StatTile label={coloc ? "Locataires" : "Locataire"} value={`${tenantFilled}/${req("TENANT") * lease.tenants.length}`} tone={tenantDone ? "ok" : "warn"} />
+          <StatTile label="Signatures" value={`${sigCount}/${parties}`} tone={sigCount === parties ? "ok" : "info"} />
         </div>
         {!lease.locked && (!ownerDone || !tenantDone) && (
           <div className="flex flex-col gap-1 text-sm">
             {!ownerDone && <p><span className="font-medium">À compléter par vous :</span> <span className="muted">{lease.missing.OWNER.join(", ")}</span></p>}
-            {!tenantDone && <p><span className="font-medium">À compléter par le locataire :</span> <span className="muted">{lease.missing.TENANT.join(", ")}</span></p>}
+            {lease.tenants.length === 0 && <p className="muted">Invitez le locataire (carte « Locataires » ci-dessous).</p>}
+            {tenantsMissing.map((t, i) => (
+              <p key={i}>
+                <span className="font-medium">À compléter par {coloc ? t.name : "le locataire"} :</span> <span className="muted">{t.fields.join(", ")}</span>
+              </p>
+            ))}
           </div>
         )}
-        {lease.locked && <p className="notice notice-ok">Signé par les deux parties. Le PDF, avec ses annexes, est disponible.</p>}
-        {!lease.locked && signed("OWNER") && signed("TENANT") && (
+        {coloc && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={lease.solidarity}
+              disabled={lease.locked}
+              onChange={async (e) => {
+                if (!confirm("Modifier la clause de solidarité efface les signatures déjà posées. Continuer ?")) return;
+                await fetch(withLease("/api/lease/conditions", leaseId), { method: "PATCH", body: JSON.stringify({ solidarity: e.target.checked }) });
+                await load();
+              }}
+            />
+            <span>Colocataires tenus solidairement (loyer et charges)</span>
+          </label>
+        )}
+        {lease.locked && <p className="notice notice-ok">Signé par {coloc ? "toutes les parties" : "les deux parties"}. Le PDF, avec ses annexes, est disponible.</p>}
+        {!lease.locked && lease.tenants.length > 0 && sigCount === parties && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
             <button className="link" onClick={async () => { const r = await fetch(withLease("/api/lease/finalize", leaseId), { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>
@@ -98,16 +125,16 @@ export default function AdminPage() {
         {inv && (
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <StatTile label="Photos" value={inv.photos} tone={inv.photos > 0 ? "info" : "neutral"} />
-            <StatTile label="Signatures" value={`${inv.signatures.length}/2`} tone={inv.signatures.length === 2 ? "ok" : "neutral"} />
+            <StatTile label="Signatures" value={`${inv.signatures.length}/${invParties}`} tone={inv.signatures.length === invParties ? "ok" : "neutral"} />
           </div>
         )}
-        {inv && !inv.locked && inv.signatures.length === 1 && inv.signatures[0].role === "OWNER" && (
+        {inv && !inv.locked && inv.signatures.some((s) => s.role === "OWNER") && inv.signatures.length < invParties && (
           <div className="notice notice-info flex flex-col gap-2">
-            <span>En attente du locataire : il relit, signe et paraphe l&apos;état des lieux depuis son espace (menu « État des lieux »).</span>
+            <span>En attente {invParties > 2 ? "des locataires qui n'ont pas signé : chacun relit" : "du locataire : il relit"}, signe et paraphe l&apos;état des lieux depuis son espace (menu « État des lieux »).</span>
             <RemindButton leaseId={leaseId} />
           </div>
         )}
-        {inv && !inv.locked && inv.signatures.length === 2 && (
+        {inv && !inv.locked && inv.signatures.length === invParties && (
           <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2">
             <span>La création du PDF a échoué.</span>
             <button className="link" onClick={async () => { const r = await fetch(withLease("/api/inventory/finalize", leaseId), { method: "POST" }); const d = await r.json(); alert(r.ok ? (d.emailError ? "PDF créé, mais email non envoyé : " + d.emailError : "PDF créé et envoyé par email") : "Échec : " + d.error); load(); }}>

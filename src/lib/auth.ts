@@ -76,13 +76,50 @@ export async function leaseOwners(lease: Pick<LeaseView, "accountId">): Promise<
   return rows.map((r) => r.user).sort((x, y) => Number(y.username === name) - Number(x.username === name));
 }
 
-/** Initiales des deux parties du bail (null si l'une manque). */
-export async function partiesInitials(lease: Pick<LeaseView, "id" | "accountId">): Promise<{ OWNER: string | null; TENANT: string | null }> {
-  const [owners, tenants] = await Promise.all([leaseOwners(lease), leaseTenants(lease.id)]);
+/** Initiales du bailleur et de chaque locataire, dans l'ordre de lease.tenants (null si manquantes). */
+export async function partiesInitials(lease: Pick<LeaseView, "accountId" | "tenants">): Promise<{ OWNER: string | null; TENANTS: (string | null)[] }> {
+  const ids = lease.tenants.map((t) => t.userId).filter((id): id is string => !!id);
+  const [owners, users] = await Promise.all([
+    leaseOwners(lease),
+    db.user.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, initialsPng: true } }),
+  ]);
   return {
     OWNER: owners.find((u) => u.initialsPng)?.initialsPng ?? null,
-    TENANT: tenants.find((u) => u.initialsPng)?.initialsPng ?? null,
+    TENANTS: lease.tenants.map((t) => users.find((u) => u.id === t.userId)?.initialsPng ?? null),
   };
+}
+
+/** Initiales de toutes les parties données (au moins un locataire). */
+export const allInitials = (ini: { OWNER: string | null; TENANTS: (string | null)[] }) =>
+  !!ini.OWNER && ini.TENANTS.length > 0 && ini.TENANTS.every(Boolean);
+
+export type TenantContact = { userId: string | null; name: string; email: string; fields: Record<string, string> };
+
+/** Email de chaque locataire : celui vérifié sur son compte, sinon celui saisi dans le bail (vide si aucun). */
+export async function tenantContacts(lease: Pick<LeaseView, "tenants">): Promise<TenantContact[]> {
+  const ids = lease.tenants.map((t) => t.userId).filter((id): id is string => !!id);
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, emailVerifiedAt: true } });
+  return lease.tenants.map((t) => {
+    const u = users.find((x) => x.id === t.userId);
+    const email = (u?.emailVerifiedAt ? u.email : null) ?? t.fields.tenantEmail ?? u?.email ?? "";
+    return { userId: t.userId, name: t.name, email: email.trim().toLowerCase(), fields: t.fields };
+  });
+}
+
+/** Locataires du bail et état de leur compte (forme de GET /api/lease/tenants). */
+export async function tenantAccounts(lease: Pick<LeaseView, "tenants">) {
+  const ids = lease.tenants.map((t) => t.userId).filter((id): id is string => !!id);
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, emailVerifiedAt: true, mustChangePassword: true } });
+  return lease.tenants.map((t) => {
+    const u = users.find((x) => x.id === t.userId);
+    return {
+      userId: t.userId,
+      name: t.name,
+      email: (u?.emailVerifiedAt ? u.email : null) ?? t.fields.tenantEmail ?? u?.email ?? "",
+      emailVerified: !!u?.emailVerifiedAt,
+      ownPassword: !!u && !u.mustChangePassword,
+    };
+  });
 }
 
 export function checkInitialsImage(png: unknown): string {
@@ -212,8 +249,9 @@ export async function resetTenantPassword(lease: Pick<LeaseView, "id" | "account
   });
 }
 
-export async function verifyTenantPassword(leaseId: string, password: string): Promise<boolean> {
-  const tenants = await leaseTenants(leaseId);
-  for (const t of tenants) if (await bcrypt.compare(password, t.passwordHash)) return true;
-  return false;
+/** Vérifie le mot de passe personnel de ce locataire (signature sur place). */
+export async function verifyTenantPassword(userId: string, password: string): Promise<boolean> {
+  const t = await db.user.findUnique({ where: { id: userId } });
+  if (!t || t.role !== "TENANT" || !t.active) return false;
+  return bcrypt.compare(password, t.passwordHash);
 }

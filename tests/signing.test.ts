@@ -12,7 +12,7 @@ const { session, finalize } = vi.hoisted(() => ({
 vi.mock("@/lib/session", () => ({ getSession: async () => session }));
 vi.mock("@/lib/lease/finalize", () => ({ finalizeLease: finalize }));
 
-import { bothSigned, contentHash, invalidateSignatures, recordSignature } from "@/lib/signing";
+import { allSigned, contentHash, invalidateSignatures, recordSignature } from "@/lib/signing";
 import { POST as signLease } from "@/app/api/lease/sign/route";
 import { ensureOwner } from "@/lib/auth";
 
@@ -30,13 +30,13 @@ test("contentHash is key-order independent", () => {
 
 test("both signed, then invalidated", async () => {
   await recordSignature({ ...base, role: "OWNER" });
-  expect(await bothSigned("LEASE", "d1")).toBe(false);
+  expect(await allSigned("LEASE", "d1", [null])).toBe(false);
   await recordSignature({ ...base, role: "TENANT" });
   await recordSignature({ ...base, role: "TENANT" });
   expect(await db.signature.count()).toBe(2);
-  expect(await bothSigned("LEASE", "d1")).toBe(true);
+  expect(await allSigned("LEASE", "d1", [null])).toBe(true);
   expect(await invalidateSignatures("LEASE", "d1")).toBe(2);
-  expect(await bothSigned("LEASE", "d1")).toBe(false);
+  expect(await allSigned("LEASE", "d1", [null])).toBe(false);
 });
 
 function req(body: unknown) {
@@ -71,8 +71,8 @@ test("sign accepts mention with odd case/spaces and finalizes when both signed",
   const r1 = await signLease(req({ signerName: "H", mention: " lu et approuvé ", imagePng: "data:image/png;base64,AA" }));
   expect(r1.status).toBe(200);
   expect(finalize).not.toHaveBeenCalled();
-  const t = await db.user.create({ data: { username: "t", passwordHash: "x", role: "TENANT", emailVerifiedAt: new Date(), initialsPng: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" } });
-  await linkTenant(lease.id, t.id);
+  // le locataire du bail (un bail repris n'a qu'un locataire)
+  const t = await db.user.findUniqueOrThrow({ where: { username: "t0" } });
   session.userId = t.id;
   session.role = "TENANT";
   const bad = await signLease(req({ signerName: "M", mention: "ok", imagePng: "data:image/png;base64,AA" }));

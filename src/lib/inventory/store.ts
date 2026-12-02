@@ -3,16 +3,25 @@ import { db } from "../db";
 import { HttpError } from "../http";
 import { roomTitle, type InventoryStructure } from "./template";
 import type { LeaseConditions } from "../lease/template";
-import { getLease } from "../lease/store";
+import { getLease, type TenantParty } from "../lease/store";
 import type { Actor } from "../access";
 
-export type InventoryView = Inventory & { s: InventoryStructure; v: Record<string, string>; c: LeaseConditions; accountId: string };
+export type InventoryView = Inventory & {
+  s: InventoryStructure;
+  v: Record<string, string>;
+  c: LeaseConditions;
+  accountId: string;
+  /** locataires du bail (voir LeaseView.tenants) */
+  tenants: TenantParty[];
+  /** email du bailleur saisi dans le bail */
+  ownerEmail: string;
+};
 
 export async function getInventory(actor: Actor, leaseId?: string): Promise<InventoryView> {
   const lease = await getLease(actor, leaseId);
   const inv = await db.inventory.findFirst({ where: { leaseId: lease.id } });
   if (!inv) throw new HttpError(404, "Aucun état des lieux");
-  return { ...inv, s: inv.structure as InventoryStructure, v: (inv.values ?? {}) as Record<string, string>, c: lease.c, accountId: lease.accountId };
+  return { ...inv, s: inv.structure as InventoryStructure, v: (inv.values ?? {}) as Record<string, string>, c: lease.c, accountId: lease.accountId, tenants: lease.tenants, ownerEmail: lease.owner.ownerEmail ?? "" };
 }
 
 export const roomTitles = (inv: InventoryView) =>

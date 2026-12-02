@@ -1,4 +1,4 @@
-import { checkInitialsImage, leaseOwners, leaseTenants, partiesInitials, requireRole, verifyTenantPassword } from "@/lib/auth";
+import { checkInitialsImage, leaseOwners, partiesInitials, requireRole, verifyTenantPassword } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
 import { getInventory } from "@/lib/inventory/store";
@@ -23,17 +23,25 @@ export const POST = route(async (req: Request) => {
   const signerName = String(b.signerName ?? "").trim();
   if (!signerName) throw new HttpError(422, "Indiquez le nom du signataire");
   const imagePng = checkSignatureImage(b.imagePng);
-  // initiales de la partie qui signe (réutilisées si déjà données pour le bail)
-  const lease = { id: inv.leaseId, accountId: inv.accountId };
-  const party = role === "OWNER" ? (await leaseOwners(lease))[0] : (await leaseTenants(inv.leaseId))[0];
+  // locataire qui signe sur place : désigné, ou le seul locataire du bail
+  let tenantUserId: string | null = null;
+  if (role === "TENANT") {
+    const chosen = typeof b.tenantUserId === "string" && b.tenantUserId ? b.tenantUserId : inv.tenants.length === 1 ? inv.tenants[0].userId : null;
+    if (!inv.tenants.some((t) => t.userId)) throw new HttpError(409, "Aucun accès locataire");
+    if (!chosen || !inv.tenants.some((t) => t.userId === chosen)) throw new HttpError(422, "Choisissez le locataire qui signe");
+    tenantUserId = chosen;
+  }
+  const party = role === "OWNER" ? (await leaseOwners(inv))[0] : await db.user.findFirst({ where: { id: tenantUserId!, active: true } });
   if (!party) throw new HttpError(409, role === "TENANT" ? "Aucun accès locataire" : "Compte bailleur introuvable");
-  const onFile = (await partiesInitials(lease))[role];
+  // initiales de la partie qui signe (réutilisées si déjà données pour le bail)
+  const ini = await partiesInitials(inv);
+  const onFile = role === "OWNER" ? ini.OWNER : ini.TENANTS[inv.tenants.findIndex((t) => t.userId === tenantUserId)];
   const initialsPng = onFile ?? (b.initialsPng ? checkInitialsImage(b.initialsPng) : null);
   if (!initialsPng) throw new HttpError(422, "Dessinez les initiales (elles figureront en bas de chaque page)");
 
   let passwordVerified = false;
   if (role === "TENANT") {
-    if (!(await verifyTenantPassword(inv.leaseId, String(b.tenantPassword ?? "")))) throw new HttpError(401, "Mot de passe du locataire incorrect");
+    if (!(await verifyTenantPassword(party.id, String(b.tenantPassword ?? "")))) throw new HttpError(401, "Mot de passe du locataire incorrect");
     passwordVerified = true;
   }
 
@@ -52,6 +60,7 @@ export const POST = route(async (req: Request) => {
     docId: inv.id,
     phase: "ENTREE",
     role,
+    userId: tenantUserId ?? undefined,
     signerName,
     mention: "Certifié exact",
     imagePng,

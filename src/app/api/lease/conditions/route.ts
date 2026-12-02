@@ -10,12 +10,14 @@ export const PATCH = route(async (req: Request) => {
   const changes = (await req.json()) as Record<string, unknown>;
   const lease = await getLease(user, leaseIdFrom(req));
   if (lease.lockedAt) throw new HttpError(409, "Le bail est signé et verrouillé");
+  const { solidarity, ...rest } = changes ?? {};
+  if (solidarity !== undefined && typeof solidarity !== "boolean") throw new HttpError(422, "Solidarité : oui ou non");
   const next = { ...lease.c } as Record<string, string>;
-  for (const [k, v] of Object.entries(changes)) {
+  for (const [k, v] of Object.entries(rest)) {
     if (!(k in next)) throw new HttpError(400, `Champ inconnu : ${k}`);
     next[k] = String(v ?? "");
   }
-  await db.lease.update({ where: { id: lease.id }, data: { conditions: next } });
+  await db.lease.update({ where: { id: lease.id }, data: { conditions: next, ...(solidarity === undefined ? {} : { solidarity }) } });
   await invalidateSignatures("LEASE", lease.id);
   return Response.json({ ok: true });
 });

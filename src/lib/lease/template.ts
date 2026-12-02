@@ -86,13 +86,33 @@ export function checkboxes(options: string[], chosen?: string): string {
   return options.map((o) => `${o === chosen ? "☒" : "☐"} ${o}`).join(" · ");
 }
 
-export function leaseSections(c: LeaseConditions, f: Record<string, string>): Section[] {
+/** Un locataire tel qu'il figure au bail (même forme que TenantParty). */
+export type LeaseTenantParty = { userId: string | null; name: string; fields: Record<string, string>; position: number };
+
+const COLOC = "Le présent bail est conclu avec plusieurs locataires (colocation à bail unique).";
+const SOLIDARITY_YES =
+  "Les colocataires sont tenus solidairement et indivisiblement au paiement du loyer et des charges, dans les limites prévues par l'article 8-1 de la loi n° 89-462.";
+const SOLIDARITY_NO = "Les colocataires ne sont pas tenus solidairement.";
+
+/**
+ * Texte du bail. Le premier locataire figure dans le tableau des parties à côté du bailleur ;
+ * chaque colocataire suivant a son propre tableau. Avec un seul locataire, le texte est celui d'avant la colocation.
+ */
+export function leaseSections(
+  c: LeaseConditions,
+  ownerFields: Record<string, string>,
+  tenants: LeaseTenantParty[],
+  opts: { solidarity: boolean },
+): Section[] {
+  const f: Record<string, string> = { ...ownerFields, ...(tenants[0]?.fields ?? {}) };
+  const coloc = tenants.length > 1;
   const v = (k: string) => (f[k] && f[k].trim() ? f[k].trim() : BLANK);
+  const tv = (t: LeaseTenantParty, k: string) => (t.fields[k] && t.fields[k].trim() ? t.fields[k].trim() : BLANK);
   const d = (k: string) => (f[k] ? frDate(f[k]) : BLANK);
   const opt = (k: string) => LEASE_FIELDS.find((x) => x.key === k)!.options!;
   const ownerAddress = f.ownerStreet?.trim() ? `${f.ownerStreet.trim()}, ${c.ownerCity}` : `${BLANK}, ${c.ownerCity}`;
 
-  return [
+  const sections: Section[] = [
     {
       title: "Contrat de location — Logement meublé",
       blocks: [
@@ -126,15 +146,28 @@ export function leaseSections(c: LeaseConditions, f: Record<string, string>): Se
       blocks: [
         {
           kind: "table",
-          head: ["", "Le bailleur", "Le locataire"],
+          head: ["", "Le bailleur", coloc ? "Locataire 1" : "Le locataire"],
           rows: [
-            ["Identité", `${c.ownerName}, personne physique`, c.tenantName],
+            ["Identité", `${c.ownerName}, personne physique`, coloc ? tenants[0].name : c.tenantName],
             ["Date et lieu de naissance", c.ownerBirth, v("tenantBirth")],
             ["Adresse", ownerAddress, v("tenantAddress")],
             ["Email", v("ownerEmail"), v("tenantEmail")],
             ["Téléphone", v("ownerPhone"), v("tenantPhone")],
           ],
         },
+        ...tenants.slice(1).map(
+          (t, i): Block => ({
+            kind: "table",
+            head: ["Rubrique", `Locataire ${i + 2}`],
+            rows: [
+              ["Identité", t.name],
+              ["Date et lieu de naissance", tv(t, "tenantBirth")],
+              ["Adresse", tv(t, "tenantAddress")],
+              ["Email", tv(t, "tenantEmail")],
+              ["Téléphone", tv(t, "tenantPhone")],
+            ],
+          }),
+        ),
         {
           kind: "p",
           text: "Ci-après dénommés respectivement « le bailleur » et « le locataire ». Le présent bail est conclu directement entre les parties, sans intermédiaire ni mandataire.",
@@ -352,6 +385,17 @@ export function leaseSections(c: LeaseConditions, f: Record<string, string>): Se
       ],
     },
   ];
+  if (coloc) {
+    const at = sections.findIndex((x) => x.title === "I. Désignation des parties") + 1;
+    sections.splice(at, 0, {
+      title: "Colocation",
+      blocks: [
+        { kind: "p", text: COLOC },
+        { kind: "p", text: opts.solidarity ? SOLIDARITY_YES : SOLIDARITY_NO },
+      ],
+    });
+  }
+  return sections;
 }
 
 export function missingFields(role: Filler, f: Record<string, string>): LeaseFieldDef[] {

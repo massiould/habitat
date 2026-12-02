@@ -6,6 +6,7 @@ import AppShell from "@/components/AppShell";
 import LeaseChooser from "@/components/LeaseChooser";
 import { useLeaseId, withBail, withLease } from "@/components/useLeaseId";
 import type { LeaseFieldDef, Section } from "@/lib/lease/template";
+import { tenantSignature } from "@/lib/tenant-signature";
 
 type Data = {
   role: "OWNER" | "TENANT";
@@ -15,12 +16,14 @@ type Data = {
   inventoryAwaitingTenant: boolean;
   fieldDefs: LeaseFieldDef[];
   fields: Record<string, string>;
-  names: { owner: string; tenant: string };
-  missing: { OWNER: string[]; TENANT: string[] };
+  names: { owner: string; tenant: string; me: string | null };
+  missing: { OWNER: string[]; TENANT: string[]; TENANTS: { name: string; fields: string[] }[] };
   sections: Section[];
-  signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
+  me: string;
+  tenants: { userId: string | null; name: string }[];
+  signatures: { role: "OWNER" | "TENANT"; userId: string | null; signerName: string; signedAt: string }[];
   myInitials: boolean;
-  initials: { OWNER: boolean; TENANT: boolean };
+  initials: { OWNER: boolean; TENANT: boolean; TENANTS: boolean[] };
   myEmailVerified: boolean;
 };
 
@@ -43,7 +46,7 @@ export default function BailPage() {
     if (r.status === 409) return setMulti(true);
     const d: Data = await r.json();
     setData(d);
-    setSignerName((n) => n || (d.role === "OWNER" ? d.names.owner : d.names.tenant).replace(/^(Madame|Monsieur)\s+/, ""));
+    setSignerName((n) => n || (d.role === "OWNER" ? d.names.owner : (d.names.me ?? d.names.tenant)).replace(/^(Madame|Monsieur)\s+/, ""));
   }, [leaseId]);
 
   useEffect(() => {
@@ -73,7 +76,7 @@ export default function BailPage() {
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setMsg(d.error ?? "Erreur");
-    setMsg(d.pdfError ?? d.emailError ?? (d.waitingInitials ? "Signature enregistrée. Le PDF sera créé dès que l'autre partie aura ajouté ses initiales." : "Signature enregistrée."));
+    setMsg(d.pdfError ?? d.emailError ?? (d.waitingInitials ? `Signature enregistrée. Le PDF sera créé dès que ${data && data.tenants.length > 1 ? "chaque partie aura" : "l'autre partie aura"} ajouté ses initiales.` : "Signature enregistrée."));
     await load();
   }
 
@@ -91,18 +94,26 @@ export default function BailPage() {
   if (multi) return <LeaseChooser />;
   if (!data) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
   const mine = data.fieldDefs.filter((f) => f.filledBy === data.role);
-  const mySig = data.signatures.find((s) => s.role === data.role);
-  const otherSig = data.signatures.find((s) => s.role !== data.role);
-  const allMissing = [...data.missing.OWNER, ...data.missing.TENANT];
+  const single = data.tenants.length <= 1;
+  const ownerSig = data.signatures.find((s) => s.role === "OWNER");
+  // chaque locataire a sa signature (bail repris : la signature existante compte)
+  const tenantSigs = data.tenants.map((t) => tenantSignature(data.signatures, t.userId, single));
+  const mySig = data.role === "OWNER" ? ownerSig : tenantSignature(data.signatures, data.me, single);
+  const parties = 1 + data.tenants.length;
+  const signedCount = (ownerSig ? 1 : 0) + tenantSigs.filter(Boolean).length;
+  const othersSigned = signedCount === parties;
+  const allMissing = [
+    ...data.missing.OWNER,
+    ...data.missing.TENANTS.flatMap((t) => (single ? t.fields : t.fields.map((f) => `${f} (${t.name})`))),
+  ];
   const myMissing = data.missing[data.role];
-  const ownerSigned = data.signatures.some((s) => s.role === "OWNER");
-  const tenantSigned = data.signatures.some((s) => s.role === "TENANT");
+  const everyone = single ? "les deux parties" : "toutes les parties";
 
   return (
     <AppShell title="Contrat de location" active="bail" role={data.role}>
         <div className="-mt-1 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm muted">Bail meublé · {data.names.owner} et {data.names.tenant}</p>
-          {data.locked ? <span className="badge badge-ok">Signé par les deux parties</span> : <span className="badge badge-wait">En attente de signature</span>}
+          {data.locked ? <span className="badge badge-ok">Signé par {everyone}</span> : <span className="badge badge-wait">En attente de signature</span>}
         </div>
 
         {data.role === "TENANT" && data.inventoryAwaitingTenant && (
@@ -123,8 +134,8 @@ export default function BailPage() {
         {data.locked && (
           <section className="card flex flex-col gap-4">
             <div className="notice notice-ok">
-              <p className="font-semibold">Le bail est signé par les deux parties.</p>
-              <p className="mt-0.5">Il a été envoyé par email aux deux parties. Vous pouvez aussi le télécharger ici : il contient ses annexes.</p>
+              <p className="font-semibold">Le bail est signé par {everyone}.</p>
+              <p className="mt-0.5">Il a été envoyé par email à {everyone}. Vous pouvez aussi le télécharger ici : il contient ses annexes.</p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               {data.hasPdf && <a className="btn-primary flex-1" href={withLease("/api/lease/download", leaseId)}>Télécharger le bail signé (PDF)</a>}
@@ -196,9 +207,14 @@ export default function BailPage() {
         {!data.locked && (
           <section className="card flex flex-col gap-5">
             <SectionTitle n={3} title="Signature" subtitle="Signature électronique, valant paraphe de chaque page et des annexes." done={!!mySig} />
+            <p className="text-sm muted">Signatures : {signedCount} / {parties}</p>
             <div className="grid grid-cols-2 gap-2 text-sm">
-              <SignerChip label="Bailleur" ok={ownerSigned} />
-              <SignerChip label="Locataire" ok={tenantSigned} />
+              <SignerChip label="Bailleur" ok={!!ownerSig} />
+              {single ? (
+                <SignerChip label="Locataire" ok={!!tenantSigs[0]} />
+              ) : (
+                data.tenants.map((t, i) => <SignerChip key={t.userId ?? i} label={t.name} ok={!!tenantSigs[i]} />)
+              )}
             </div>
             {allMissing.length > 0 ? (
               <div className="notice notice-warn">
@@ -209,10 +225,12 @@ export default function BailPage() {
               <>
                 <div className="notice notice-ok">
                   Vous avez signé le {new Date(mySig.signedAt).toLocaleString("fr-FR")}.{" "}
-                  {!otherSig
-                    ? "En attente de la signature de l'autre partie."
+                  {!othersSigned
+                    ? single
+                      ? "En attente de la signature de l'autre partie."
+                      : "En attente de la signature des autres parties."
                     : !data.initials.OWNER || !data.initials.TENANT
-                      ? `Le PDF sera créé dès que ${!data.myInitials ? "vous aurez" : "l'autre partie aura"} ajouté ses initiales.`
+                      ? `Le PDF sera créé dès que ${!data.myInitials ? "vous aurez" : single ? "l'autre partie aura" : "chaque partie aura"} ajouté ses initiales.`
                       : ""}
                 </div>
                 {!data.myInitials && (

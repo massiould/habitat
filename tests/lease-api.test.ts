@@ -38,9 +38,20 @@ test("tenant edits own field only", async () => {
   expect((await patch("iban", "FR76")).status).toBe(403);
   // l'email du locataire ne se change que par la vérification par code
   expect((await patch("tenantEmail", "autre@x.fr")).status).toBe(400);
+  // bail sans champs repris : le locataire écrit dans ses propres champs
   const l = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
-  expect(l.tenantFields).toEqual({ tenantPhone: "0600" });
+  expect(l.tenantFields).toEqual({});
+  expect((await db.leaseTenant.findFirstOrThrow({ where: { leaseId } })).fields).toEqual({ tenantPhone: "0600" });
   expect(l.ownerFields).toEqual({});
+});
+
+test("bail repris : le locataire écrit dans Lease.tenantFields", async () => {
+  await db.lease.update({ where: { id: leaseId }, data: { tenantFields: { tenantEmail: "repris@x.fr" } } });
+  await as("TENANT");
+  expect((await patch("tenantPhone", "0600")).status).toBe(200);
+  const l = await db.lease.findUniqueOrThrow({ where: { id: leaseId } });
+  expect(l.tenantFields).toEqual({ tenantEmail: "repris@x.fr", tenantPhone: "0600" });
+  expect((await db.leaseTenant.findFirstOrThrow({ where: { leaseId } })).fields).toEqual({});
 });
 
 test("owner cannot edit tenant fields; unknown key rejected", async () => {

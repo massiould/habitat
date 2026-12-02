@@ -2,7 +2,7 @@ import { db } from "../db";
 import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../deliver";
 import { signaturesOf } from "../signing";
 import { stampInitials } from "../pdf/merge";
-import { partiesInitials } from "../auth";
+import { partiesInitials, tenantContacts } from "../auth";
 import { accountKey } from "../access";
 import type { FinalizeResult } from "../lease/finalize";
 import type { InventoryView } from "./store";
@@ -34,9 +34,9 @@ async function produce(inv: InventoryView, deps: Deps): Promise<Uint8Array> {
   const withBytes = [];
   for (const p of photos) withBytes.push({ ...p, bytes: await deps.getObject(p.r2Key) });
   const signatures = await signaturesOf("INVENTORY", id, "ENTREE");
-  const rendered = await renderInventoryPdf({ structure: inv.s, values: inv.v, conditions: inv.c }, withBytes, signatures);
-  const ini = await partiesInitials({ id: inv.leaseId, accountId: inv.accountId });
-  const bytes = await stampInitials(rendered, [ini.OWNER ?? "", ini.TENANT ?? ""]);
+  const rendered = await renderInventoryPdf({ structure: inv.s, values: inv.v, conditions: inv.c, tenants: inv.tenants }, withBytes, signatures);
+  const ini = await partiesInitials(inv);
+  const bytes = await stampInitials(rendered, [ini.OWNER ?? "", ...ini.TENANTS.map((x) => x ?? "")]);
   const key = accountKey(inv.accountId, `inventories/${id}/edl-entree.pdf`);
   await storePdf(deps, key, bytes);
   await db.inventory.update({ where: { id }, data: { entreePdfKey: key } });
@@ -44,16 +44,15 @@ async function produce(inv: InventoryView, deps: Deps): Promise<Uint8Array> {
 }
 
 async function sendInventory(inv: InventoryView, bytes: Uint8Array, deps: Deps) {
-  const lease = await db.lease.findUniqueOrThrow({ where: { id: inv.leaseId } });
-  const owner = (lease.ownerFields ?? {}) as Record<string, string>;
-  const tenant = (lease.tenantFields ?? {}) as Record<string, string>;
+  const contacts = await tenantContacts(inv);
   await emailPdf(deps, {
     to: [
-      { email: owner.ownerEmail ?? "", name: inv.c.ownerName },
-      { email: tenant.tenantEmail ?? "", name: inv.c.tenantName },
+      { email: inv.ownerEmail, name: inv.c.ownerName },
+      // un seul locataire : salué par le nom du bail, comme avant
+      ...contacts.map((t) => ({ email: t.email, name: contacts.length === 1 ? inv.c.tenantName : t.name })),
     ],
     subject: "Votre état des lieux d'entrée signé",
-    lead: "L'état des lieux d'entrée et l'inventaire du mobilier ont été signés par les deux parties. Le document comprend les photographies datées de chaque pièce.",
+    lead: `L'état des lieux d'entrée et l'inventaire du mobilier ont été signés par ${inv.tenants.length > 1 ? "toutes les parties" : "les deux parties"}. Le document comprend les photographies datées de chaque pièce.`,
     address: inv.c.edlAddress,
     paragraphs: [
       "Rappel : le locataire peut demander à compléter l'état des lieux dans les 10 jours suivant l'entrée, et pendant le premier mois de chauffe pour les éléments de chauffage.",

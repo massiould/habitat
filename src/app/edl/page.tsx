@@ -12,14 +12,15 @@ export type InvData = {
   id: string;
   locked: boolean;
   hasPdf: boolean;
-  initials?: { OWNER: boolean; TENANT: boolean };
+  initials?: { OWNER: boolean; TENANT: boolean; TENANTS?: boolean[] };
+  tenants?: { userId: string | null; name: string }[];
   structure: InventoryStructure;
   roomTitles: Record<string, string>;
   values: Record<string, string>;
   parties: { owner: string; tenant: string; ownerCity: string; tenantAddress: string };
   dwelling: { address: string; localisation: string; description: string };
   photos: { id: string; sectionKey: string; caption: string | null; takenAt: string }[];
-  signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
+  signatures: { role: "OWNER" | "TENANT"; userId: string | null; signerName: string; signedAt: string }[];
 };
 
 type Step = { key: string; title: string };

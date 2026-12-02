@@ -1,7 +1,7 @@
 import { Prisma, type RentReceipt } from "@prisma/client";
 import { db } from "../db";
 import { accountKey } from "../access";
-import { leaseTenants } from "../auth";
+import { tenantContacts } from "../auth";
 import { HttpError } from "../http";
 import { errorMessage, realDeps, type Deps } from "../deliver";
 import { renderEmail } from "../email-template";
@@ -23,11 +23,12 @@ export type IssueInput = {
 const receiptNumber = (period: string) => `Q-${period}`;
 export const receiptFilename = (period: string) => `Quittance de loyer ${period}.pdf`;
 
-/** Email du locataire : celui vérifié sur son compte, sinon celui saisi dans le bail. */
-async function tenantEmail(lease: LeaseView): Promise<string> {
-  const tenant = (await leaseTenants(lease.id))[0];
-  return (tenant?.emailVerifiedAt ? tenant.email : null) ?? lease.tenant.tenantEmail ?? tenant?.email ?? "";
+/** Emails des locataires (vérifié sur le compte, sinon saisi dans le bail), sans doublon ni vide. */
+async function tenantEmails(lease: LeaseView): Promise<string[]> {
+  return [...new Set((await tenantContacts(lease)).map((t) => t.email).filter(Boolean))];
 }
+
+const joined = (values: (string | undefined)[]) => values.map((x) => x?.trim()).filter(Boolean).join(", ") || undefined;
 
 function parseDay(v: unknown): Date | null {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
@@ -119,9 +120,10 @@ async function produce(r: RentReceipt, lease: LeaseView, deps: Deps): Promise<Ui
     ownerAddress: [street, lease.c.ownerCity].filter(Boolean).join(", "),
     ownerEmail: lease.owner.ownerEmail,
     ownerPhone: lease.owner.ownerPhone,
+    // colocation : « A et B », et les coordonnées de chacun
     tenantName: lease.c.tenantName,
-    tenantEmail: await tenantEmail(lease),
-    tenantPhone: lease.tenant.tenantPhone,
+    tenantEmail: joined(await tenantEmails(lease)),
+    tenantPhone: joined(lease.tenants.map((t) => t.fields.tenantPhone)),
     address: lease.c.address,
     dwellingSummary: lease.c.dwellingSummary,
     ibanMasked: maskIban(lease.owner.iban),
@@ -134,8 +136,8 @@ async function produce(r: RentReceipt, lease: LeaseView, deps: Deps): Promise<Ui
 }
 
 async function sendReceipt(r: RentReceipt, lease: LeaseView, bytes: Uint8Array, deps: Deps): Promise<RentReceipt> {
-  const to = (await tenantEmail(lease)).trim().toLowerCase();
-  if (!to) throw new Error("Aucun email connu pour le locataire");
+  const to = await tenantEmails(lease);
+  if (!to.length) throw new Error("Aucun email connu pour le locataire");
   const label = receiptLabel(r.period, r);
   const appUrl = (process.env.APP_URL ?? "").replace(/\/$/, "");
   const { html, text } = renderEmail({
@@ -150,13 +152,13 @@ async function sendReceipt(r: RentReceipt, lease: LeaseView, bytes: Uint8Array, 
     ],
   });
   await deps.sendMail({
-    to: [to],
+    to,
     subject: `Quittance de loyer — ${label}`,
     text,
     html,
     attachment: { filename: receiptFilename(r.period), bytes },
   });
-  return db.rentReceipt.update({ where: { id: r.id }, data: { emailedTo: to, emailedAt: new Date() } });
+  return db.rentReceipt.update({ where: { id: r.id }, data: { emailedTo: to.join(", "), emailedAt: new Date() } });
 }
 
 /** Renvoi manuel d'une quittance déjà émise. */

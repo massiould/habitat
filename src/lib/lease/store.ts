@@ -2,7 +2,7 @@ import type { Lease } from "@prisma/client";
 import { db } from "../db";
 import { HttpError } from "../http";
 import { leaseIdsOf, type Actor } from "../access";
-import type { LeaseConditions } from "./template";
+import { leaseSections, type LeaseConditions } from "./template";
 
 /** Un locataire du bail : son compte, son nom et les champs qu'il a saisis. */
 export type TenantParty = { userId: string | null; name: string; fields: Record<string, string>; position: number };
@@ -51,4 +51,21 @@ export async function getLease(actor: Actor, leaseId?: string): Promise<LeaseVie
   return loadLeaseView(id);
 }
 
-export const leaseContent = (l: LeaseView) => ({ conditions: l.c, ownerFields: l.owner, tenantFields: l.tenant });
+/**
+ * Contenu signé du bail (empreinte SHA-256 des signatures). Le bail repris garde exactement
+ * sa forme d'origine ; une nouvelle location inclut chaque locataire et la solidarité.
+ */
+export const leaseContent = (l: LeaseView) =>
+  isLegacyLease(l)
+    ? { conditions: l.c, ownerFields: l.owner, tenantFields: l.tenant }
+    : { conditions: l.c, ownerFields: l.owner, tenants: l.tenants.map((t) => ({ name: t.name, fields: t.fields })), solidarity: l.solidarity };
+
+/** Le locataire connecté parmi ceux du bail (bail repris : son seul locataire). */
+export const tenantOf = (l: Pick<LeaseView, "tenants" | "tenantFields">, userId: string): TenantParty | undefined =>
+  l.tenants.find((t) => t.userId === userId) ?? (isLegacyLease(l) && l.tenants.length === 1 ? l.tenants[0] : undefined);
+
+/** Texte du bail tel qu'il sera signé. */
+export const sectionsOf = (l: LeaseView) => leaseSections(l.c, l.owner, l.tenants, { solidarity: l.solidarity });
+
+/** Entrée du rendu PDF du bail. */
+export const pdfInput = (l: LeaseView) => ({ conditions: l.c, ownerFields: l.owner, tenants: l.tenants, solidarity: l.solidarity });

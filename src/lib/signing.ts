@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import type { DocType, Phase, Role, Signature } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./http";
+import { tenantSignature } from "./tenant-signature";
+
+export { tenantSignature };
 
 function stable(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(stable);
@@ -29,17 +32,23 @@ export type SignInput = {
   userAgent: string;
   content: unknown;
   passwordVerified?: boolean;
+  /** locataire qui signe (colocation : une signature par locataire) */
+  userId?: string;
 };
 
 export async function recordSignature(i: SignInput): Promise<Signature> {
-  const where = { docType: i.docType, docId: i.docId, phase: i.phase ?? null, role: i.role };
+  const key = { docType: i.docType, docId: i.docId, phase: i.phase ?? null, role: i.role };
+  const userId = i.role === "TENANT" ? (i.userId ?? null) : null;
+  // un locataire désigné ne remplace que sa propre signature (et une éventuelle signature antérieure sans locataire)
+  const where = userId ? { ...key, OR: [{ userId }, { userId: null }] } : key;
   return db.$transaction(async (tx) => {
-    // verrou par document et rôle : un double appui ne crée qu'une signature
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${i.docType}:${i.docId}:${i.phase ?? ""}:${i.role}`}))`;
+    // verrou par document, rôle et locataire : un double appui ne crée qu'une signature
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${i.docType}:${i.docId}:${i.phase ?? ""}:${i.role}:${userId ?? ""}`}))`;
     await tx.signature.deleteMany({ where });
     return tx.signature.create({
       data: {
-        ...where,
+        ...key,
+        userId,
         signerName: i.signerName,
         mention: i.mention,
         imagePng: i.imagePng,
@@ -61,9 +70,11 @@ export async function signaturesOf(docType: DocType, docId: string, phase?: Phas
   return db.signature.findMany({ where: { docType, docId, phase: phase ?? null }, orderBy: { signedAt: "asc" } });
 }
 
-export async function bothSigned(docType: DocType, docId: string, phase?: Phase): Promise<boolean> {
-  const roles = new Set((await signaturesOf(docType, docId, phase)).map((s) => s.role));
-  return roles.has("OWNER") && roles.has("TENANT");
+/** Signé par le bailleur et par chacun des locataires. */
+export async function allSigned(docType: DocType, docId: string, tenantIds: (string | null)[], phase?: Phase): Promise<boolean> {
+  const sigs = await signaturesOf(docType, docId, phase);
+  if (!sigs.some((s) => s.role === "OWNER") || tenantIds.length === 0) return false;
+  return tenantIds.every((id) => !!tenantSignature(sigs, id, tenantIds.length === 1));
 }
 
 const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();

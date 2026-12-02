@@ -29,7 +29,7 @@ test("lease PDF contains the Visale wording, checkbox and certificate", async ()
     id: role, docType: "LEASE", docId: "l", phase: null, role, signerName: role === "OWNER" ? "Bailleur Test" : "Locataire Test",
     mention: "Lu et approuvé", imagePng: PNG, ip: "1.2.3.4", userAgent: "UA", contentHash: "abc123", passwordVerified: false, signedAt: new Date("2026-11-28T09:00:00Z"), userId: null,
   });
-  const bytes = await renderLeasePdf({ conditions: example.conditions, fields: { heating: "collectif", iban: "FR76 0000" } }, [sig("OWNER"), sig("TENANT")]);
+  const bytes = await renderLeasePdf({ conditions: example.conditions, ownerFields: { heating: "collectif", iban: "FR76 0000" }, tenants: [{ userId: null, name: example.conditions.tenantName, fields: {}, position: 0 }], solidarity: false }, [sig("OWNER"), sig("TENANT")]);
   expect(Buffer.from(bytes.slice(0, 4)).toString()).toBe("%PDF");
   const text = (await pdfParse(Buffer.from(bytes))).text.replace(/\s+/g, " ");
   expect(text).toContain("Le visa certifié a été remis au bailleur");

@@ -5,6 +5,7 @@ import LeaseChooser from "@/components/LeaseChooser";
 import { useLeaseId, withLease } from "@/components/useLeaseId";
 import SignaturePad from "@/components/SignaturePad";
 import { GRADES, type InventoryStructure } from "@/lib/inventory/template";
+import { tenantSignature } from "@/lib/tenant-signature";
 
 type View = {
   role: "OWNER" | "TENANT";
@@ -16,7 +17,9 @@ type View = {
   parties: { owner: string; tenant: string };
   dwelling: { address: string; localisation: string; description: string; hotWater: string };
   photos: { id: string; sectionKey: string; caption: string | null; takenAt: string }[];
-  signatures: { role: "OWNER" | "TENANT"; signerName: string; signedAt: string }[];
+  signatures: { role: "OWNER" | "TENANT"; userId: string | null; signerName: string; signedAt: string }[];
+  me: string;
+  tenants: { userId: string | null; name: string }[];
   myInitials: boolean;
   initials: { OWNER: boolean; TENANT: boolean };
 };
@@ -96,13 +99,14 @@ export default function EtatDesLieuxPage() {
     const res = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(res.error ?? "Erreur");
+    const coloc = (d?.tenants.length ?? 0) > 1;
     setMsg(
       res.pdfError ??
         res.emailError ??
         (res.finalized
-          ? "Merci ! L'état des lieux est signé par les deux parties. Le PDF vous a été envoyé par email et reste téléchargeable ici."
+          ? `Merci ! L'état des lieux est signé par ${coloc ? "toutes les parties" : "les deux parties"}. Le PDF vous a été envoyé par email et reste téléchargeable ici.`
           : res.waitingInitials
-            ? "Votre signature est enregistrée. Le PDF sera créé et envoyé dès que le bailleur aura ajouté ses initiales."
+            ? `Votre signature est enregistrée. Le PDF sera créé et envoyé dès que ${coloc ? "chaque partie" : "le bailleur"} aura ajouté ses initiales.`
             : "Votre signature est enregistrée."),
     );
     await load();
@@ -114,19 +118,25 @@ export default function EtatDesLieuxPage() {
   const s = d.structure;
   const photosOf = (k: string) => d.photos.filter((p) => p.sectionKey === k);
   const ownerSig = d.signatures.find((x) => x.role === "OWNER");
-  const tenantSig = d.signatures.find((x) => x.role === "TENANT");
+  const single = d.tenants.length <= 1;
+  // la signature du locataire connecté (colocation : chacun signe pour lui-même)
+  const tenantSig = d.role === "TENANT" ? tenantSignature(d.signatures, d.me, single) : undefined;
+  const tenantRows = (single ? [{ userId: d.tenants[0]?.userId ?? null, name: "Locataire" }] : d.tenants).map((t) => ({
+    label: t.name,
+    sig: tenantSignature(d.signatures, t.userId, single),
+  }));
   const dt = v["ident.datetime"] ? new Date(v["ident.datetime"]).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : "—";
 
   return (
     <AppShell title="État des lieux d'entrée" active={d.role === "OWNER" ? "edl" : "relire"} role={d.role}>
       <div className="-mt-1 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm muted">{d.dwelling.address}</p>
-        {d.locked ? <span className="badge badge-ok">Signé par les deux parties</span> : <span className="badge badge-wait">En attente de signature</span>}
+        {d.locked ? <span className="badge badge-ok">{single ? "Signé par les deux parties" : "Signé par toutes les parties"}</span> : <span className="badge badge-wait">En attente de signature</span>}
       </div>
 
       {d.locked ? (
         <section className="card flex flex-col gap-3">
-          <p className="notice notice-ok">L&apos;état des lieux est signé par les deux parties. Il vous a été envoyé par email.</p>
+          <p className="notice notice-ok">L&apos;état des lieux est signé par {single ? "les deux parties" : "toutes les parties"}. Il vous a été envoyé par email.</p>
           {d.hasPdf && <a className="btn-primary self-start" href={withLease("/api/inventory/download", leaseId)}>Télécharger l&apos;état des lieux (PDF)</a>}
         </section>
       ) : (
@@ -211,10 +221,12 @@ export default function EtatDesLieuxPage() {
             <p className="font-medium">Bailleur</p>
             <p className="muted">{ownerSig ? `Signé par ${ownerSig.signerName} le ${fmt(ownerSig.signedAt)}` : "Pas encore signé"}</p>
           </div>
-          <div className="rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}>
-            <p className="font-medium">Locataire</p>
-            <p className="muted">{tenantSig ? `Signé par ${tenantSig.signerName} le ${fmt(tenantSig.signedAt)}` : "Pas encore signé"}</p>
-          </div>
+          {tenantRows.map((t, i) => (
+            <div key={i} className="rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}>
+              <p className="font-medium">{t.label}</p>
+              <p className="muted">{t.sig ? `Signé par ${t.sig.signerName} le ${fmt(t.sig.signedAt)}` : "Pas encore signé"}</p>
+            </div>
+          ))}
         </div>
 
         {!d.locked && d.role === "TENANT" && (
@@ -222,7 +234,15 @@ export default function EtatDesLieuxPage() {
             {tenantSig && (
               <p className="notice notice-ok">
                 Vous avez signé le {fmt(tenantSig.signedAt)}.{" "}
-                {!ownerSig ? "En attente de la signature du bailleur." : !d.initials.OWNER ? "Le PDF sera créé dès que le bailleur aura ajouté ses initiales." : ""}
+                {!ownerSig
+                  ? "En attente de la signature du bailleur."
+                  : tenantRows.some((t) => !t.sig)
+                    ? "En attente de la signature des autres locataires."
+                    : !d.initials.OWNER
+                      ? "Le PDF sera créé dès que le bailleur aura ajouté ses initiales."
+                      : !d.initials.TENANT
+                        ? "Le PDF sera créé dès que chaque locataire aura ajouté ses initiales."
+                        : ""}
               </p>
             )}
             {!tenantSig && (

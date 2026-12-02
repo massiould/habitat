@@ -12,6 +12,7 @@ export const GET = route(async (req: Request) => {
     locked: !!inv.entreeLockedAt,
     hasPdf: !!inv.entreePdfKey,
     photos: await db.photo.count({ where: { inventoryId: inv.id, phase: "ENTREE" } }),
+    tenants: inv.tenants.length,
     signatures: (await signaturesOf("INVENTORY", inv.id, "ENTREE")).map((s) => ({ role: s.role })),
   });
 });

@@ -5,6 +5,7 @@ import { FURNITURE_SECTION, GRADES, roomTitle, type InventoryStructure } from ".
 import type { LeaseConditions } from "../lease/template";
 import { Footer, Header, Table, fmtDateTime, registerFonts, s } from "../pdf/styles";
 import { CertificateSection, SignatureBoxes } from "../pdf/certificate";
+import { tenantSignature } from "../signing";
 import { stampPageNumbers } from "../pdf/merge";
 
 const TITLE = "État des lieux contradictoire et inventaire du mobilier — Logement meublé";
@@ -73,7 +74,7 @@ function Photos({ title, photos }: { title: string; photos: (PhotoWithBytes & { 
 }
 
 export async function renderInventoryPdf(
-  inv: { structure: InventoryStructure; values: Record<string, string>; conditions: LeaseConditions },
+  inv: { structure: InventoryStructure; values: Record<string, string>; conditions: LeaseConditions; tenants?: { userId: string | null; name: string }[] },
   photos: PhotoWithBytes[],
   signatures: Signature[],
 ): Promise<Uint8Array> {
@@ -84,7 +85,13 @@ export async function renderInventoryPdf(
   const photosOf = (k: string) => small.filter((p) => p.sectionKey === k);
   const dt = frDateTime(g("ident.datetime"));
   const owner = signatures.find((x) => x.role === "OWNER");
-  const tenant = signatures.find((x) => x.role === "TENANT");
+  const tenant = signatures.filter((x) => x.role === "TENANT").at(-1);
+  const tenants = inv.tenants ?? [];
+  // un seul locataire : la case d'origine ; colocation : une case par locataire
+  const tenantBoxes =
+    tenants.length > 1
+      ? tenants.map((t, i) => ({ title: `Locataire ${i + 1}`, sig: tenantSignature(signatures, t.userId, false), extra: t.name }))
+      : [{ title: "Locataire", sig: tenantSignature(signatures, tenants[0]?.userId ?? null, true) ?? tenant, extra: c.tenantName }];
   const ownerRep = g("parties.ownerRep");
   const signedDate = owner || tenant ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris" }).format((tenant ?? owner)!.signedAt) : "………………";
 
@@ -112,7 +119,7 @@ export async function renderInventoryPdf(
             ["Adresse du logement", c.edlAddress],
             ["Localisation", c.edlLocalisation],
             ["Description", c.edlDescription],
-            ["Chauffage / eau chaude", `${g("ident.heating") || "………………"} / ${c.hotWater.toLowerCase()}`],
+            ["Chauffage / eau chaude", `${g("ident.heating") || "………………"} / ${(c.hotWater ?? "").toLowerCase()}`],
           ]}
         />
 
@@ -188,7 +195,7 @@ export async function renderInventoryPdf(
           <SignatureBoxes
             boxes={[
               { title: "Bailleur (ou son représentant)", sig: owner, extra: ownerRep ? `${c.ownerName}, représentée par ${ownerRep}` : c.ownerName },
-              { title: "Locataire", sig: tenant, extra: c.tenantName },
+              ...tenantBoxes,
             ]}
           />
         </View>

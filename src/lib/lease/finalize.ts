@@ -2,10 +2,10 @@ import { PDFDocument } from "pdf-lib";
 import { db } from "../db";
 import { emailPdf, errorMessage, realDeps, storePdf, type Deps } from "../deliver";
 import { appendPdfs, stampInitials } from "../pdf/merge";
-import { partiesInitials } from "../auth";
+import { partiesInitials, tenantContacts } from "../auth";
 import { signaturesOf } from "../signing";
 import { accountKey } from "../access";
-import type { LeaseView } from "./store";
+import { pdfInput, type LeaseView } from "./store";
 import { renderLeasePdf } from "./pdf";
 
 export type FinalizeResult = { emailError?: string };
@@ -35,27 +35,30 @@ export async function finalizeLease(lease: LeaseView, deps: Deps = realDeps): Pr
 async function produce(lease: LeaseView, deps: Deps): Promise<Uint8Array> {
   const leaseId = lease.id;
   const signatures = await signaturesOf("LEASE", leaseId);
-  const base = await renderLeasePdf({ conditions: lease.c, fields: lease.fields }, signatures);
+  const base = await renderLeasePdf(pdfInput(lease), signatures);
   const annexes = await db.annex.findMany({ where: { propertyId: lease.propertyId }, orderBy: { position: "asc" } });
   const annexBytes = await Promise.all(annexes.map((a) => deps.getObject(a.r2Key)));
   const merged = annexBytes.length ? await appendPdfs(base, annexBytes.map((b) => new Uint8Array(b))) : base;
   const ini = await partiesInitials(lease);
   const basePages = (await PDFDocument.load(base)).getPageCount();
-  const bytes = await stampInitials(merged, [ini.OWNER ?? "", ini.TENANT ?? ""], { makeRoomFromPage: basePages });
+  const bytes = await stampInitials(merged, [ini.OWNER ?? "", ...ini.TENANTS.map((x) => x ?? "")], { makeRoomFromPage: basePages });
   const key = accountKey(lease.accountId, `leases/${leaseId}/bail-signe.pdf`);
   await storePdf(deps, key, bytes);
   await db.lease.update({ where: { id: leaseId }, data: { pdfKey: key } });
   return bytes;
 }
 
+/** Chaque locataire du bail (bail à un seul locataire : salué par le nom du bail, comme avant). */
+async function tenantRecipients(lease: LeaseView) {
+  const contacts = await tenantContacts(lease);
+  return contacts.map((t) => ({ email: t.email, name: contacts.length === 1 ? lease.c.tenantName : t.name }));
+}
+
 async function sendLease(lease: LeaseView, bytes: Uint8Array, deps: Deps) {
   await emailPdf(deps, {
-    to: [
-      { email: lease.fields.ownerEmail ?? "", name: lease.c.ownerName },
-      { email: lease.fields.tenantEmail ?? "", name: lease.c.tenantName },
-    ],
+    to: [{ email: lease.owner.ownerEmail ?? "", name: lease.c.ownerName }, ...(await tenantRecipients(lease))],
     subject: "Votre contrat de location signé",
-    lead: "Le contrat de location a été signé par les deux parties. Vous le trouverez en pièce jointe, avec ses annexes.",
+    lead: `Le contrat de location a été signé par ${lease.tenants.length > 1 ? "toutes les parties" : "les deux parties"}. Vous le trouverez en pièce jointe, avec ses annexes.`,
     address: lease.c.address,
     paragraphs: ["Annexes jointes : notice d'information, diagnostic de performance énergétique et état des risques. Conservez ce document : il fait foi entre les parties."],
     filename: "Contrat de location.pdf",

@@ -142,8 +142,8 @@ test("initiales : seulement celles des parties du bail", async () => {
   const a = await makeAccount("A");
   const b = await makeAccount("B");
   await db.user.update({ where: { id: a.tenant.id }, data: { initialsPng: "data:image/png;base64,AAA" } });
-  expect((await partiesInitials(await getLease(b.owner))).TENANT).toBeNull();
-  expect((await partiesInitials(await getLease(a.owner))).TENANT).toBe("data:image/png;base64,AAA");
+  expect((await partiesInitials(await getLease(b.owner))).TENANTS[0]).toBeNull();
+  expect((await partiesInitials(await getLease(a.owner))).TENANTS[0]).toBe("data:image/png;base64,AAA");
 });
 
 test("photos : accès refusé à celles d'un autre compte, nouvelles clés rangées par compte", async () => {
