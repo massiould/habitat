@@ -110,6 +110,37 @@ export const INVENTORY_STRUCTURE: InventoryStructure = {
   ],
 };
 
+const ref = (key: string) => INVENTORY_STRUCTURE.rooms.find((r) => r.key === key)!.elements;
+const sejourRef = ref("sejour");
+const kitchenFrom = sejourRef.indexOf("Plan de travail");
+
+/**
+ * Modèle de départ d'un nouveau bien : générique, sans parking ni élément propre au bien historique.
+ * Mobilier : la liste obligatoire du décret n° 2015-981 (lignes `mandatory` de INVENTORY_STRUCTURE).
+ */
+export const STARTER_STRUCTURE: InventoryStructure = {
+  meters: [...INVENTORY_STRUCTURE.meters],
+  keys: INVENTORY_STRUCTURE.keys.filter((k) => k !== "Télécommande parking"),
+  rooms: [
+    { key: "entree", title: "Entrée", elements: [...ref("entree")] },
+    { key: "sejour", title: "Séjour", elements: sejourRef.slice(0, kitchenFrom) },
+    {
+      key: "cuisine",
+      title: "Cuisine",
+      elements: ["Porte", "Sol", "Murs", "Plafond", "Fenêtres et vitrages", "Prises et interrupteurs", "Éclairage", ...sejourRef.slice(kitchenFrom)],
+    },
+    { key: "chambre1", title: "Chambre", elements: [...ref("chambre1")] },
+    { key: "sdb", title: "Salle de bain", elements: [...ref("sdb")] },
+    { key: "wc", title: "WC", elements: [...ref("wc")] },
+  ],
+  furniture: [
+    { key: "chcouette", room: "Chambre", label: "Couette ou couverture", mandatory: true },
+    { key: "chrideaux", room: "Chambre", label: "Rideaux ou volets occultants", mandatory: true },
+    { key: "chlum", room: "Chambre", label: "Luminaire", mandatory: true },
+    ...INVENTORY_STRUCTURE.furniture.filter((f) => f.mandatory && !/^Chambre/.test(f.room)).map((f) => ({ ...f })),
+  ],
+};
+
 export type Prefill = { nature?: string; entree?: Grade; obs?: string; qty?: string };
 
 const plan = INVENTORY_STRUCTURE.rooms[1].elements.indexOf("Plan de travail");

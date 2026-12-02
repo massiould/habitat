@@ -70,7 +70,7 @@ test("PDF shows representative, photos and certificate", async () => {
     { id: "p1", inventoryId: invId, phase: "ENTREE" as const, sectionKey: "wc", r2Key: "k1", caption: "Cuvette", takenAt: new Date() },
     { id: "p2", inventoryId: invId, phase: "ENTREE" as const, sectionKey: "furniture", r2Key: "k2", caption: null, takenAt: new Date() },
   ];
-  const sig = { id: "s", docType: "INVENTORY" as const, docId: invId, phase: "ENTREE" as const, role: "OWNER" as const, signerName: "Autre Personne", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h", passwordVerified: false, signedAt: new Date() };
+  const sig = { id: "s", docType: "INVENTORY" as const, docId: invId, phase: "ENTREE" as const, role: "OWNER" as const, signerName: "Autre Personne", mention: "Certifié exact", imagePng: PNG, ip: "i", userAgent: "u", contentHash: "h", passwordVerified: false, signedAt: new Date(), userId: null };
   const bytes = await renderInventoryPdf(
     { structure: inv.structure as never, values: { ...(inv.values as Record<string, string>), "parties.ownerRep": "Autre Personne" }, conditions: lease.conditions as never },
     photos.map((p) => ({ ...p, bytes: jpg })),
@@ -113,7 +113,7 @@ test("PDF renders whatever the photo layout across page breaks (portrait photos,
   for (const r of st.rooms) r.elements.forEach((_, i) => (values[`room.${r.key}.${i}.entree`] = "B"));
   for (const f of st.furniture) values[`furn.${f.key}.entree`] = "B";
   const sections = ["meters", ...st.rooms.map((r) => r.key), "furniture"];
-  const sig = (role: "OWNER" | "TENANT") => ({ id: role, docType: "INVENTORY" as const, docId: invId, phase: "ENTREE" as const, role, signerName: role, mention: "Certifié exact", imagePng: PNG, ip: "1.2.3.4", userAgent: "ua", contentHash: "h", passwordVerified: role === "TENANT", signedAt: new Date() });
+  const sig = (role: "OWNER" | "TENANT") => ({ id: role, docType: "INVENTORY" as const, docId: invId, phase: "ENTREE" as const, role, signerName: role, mention: "Certifié exact", imagePng: PNG, ip: "1.2.3.4", userAgent: "ua", contentHash: "h", passwordVerified: role === "TENANT", signedAt: new Date(), userId: null });
   for (const perSection of [1, 2, 3]) {
     const photos = sections.flatMap((sectionKey, si) =>
       Array.from({ length: perSection }, (_, k) => ({ id: `${si}-${k}`, inventoryId: invId, phase: "ENTREE" as const, sectionKey, r2Key: `k${si}-${k}`, caption: null, takenAt: new Date(), createdAt: new Date(), bytes: jpg })),

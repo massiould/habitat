@@ -41,6 +41,10 @@ async function main() {
     ["états des lieux sans bail", `SELECT count(*) AS n FROM "Inventory" i WHERE NOT EXISTS (SELECT 1 FROM "Lease" l WHERE l.id = i."leaseId")`],
     ["quittances sans bail", `SELECT count(*) AS n FROM "RentReceipt" r WHERE NOT EXISTS (SELECT 1 FROM "Lease" l WHERE l.id = r."leaseId")`],
     ["photos sans état des lieux ni bail", `SELECT count(*) AS n FROM "Photo" p WHERE NOT EXISTS (SELECT 1 FROM "Inventory" i JOIN "Lease" l ON l.id = i."leaseId" WHERE i.id = p."inventoryId")`],
+    [
+      "bien repris sans identité du bailleur (alors que son bail a un ownerName)",
+      `SELECT count(*) AS n FROM "Property" p JOIN "Lease" l ON l."propertyId" = p.id WHERE p."accountId" = 'acc_legacy' AND COALESCE(p.owner->>'ownerName', '') = '' AND COALESCE(l.conditions->>'ownerName', '') <> ''`,
+    ],
     ["compte acc_legacy non exonéré", `SELECT count(*) AS n FROM "Account" WHERE id = 'acc_legacy' AND "billingExempt" = false`],
   ];
   for (const [label, sql] of checks) {
@@ -56,6 +60,10 @@ async function main() {
       console.log(`${ok ? "OK  " : "FAIL"} ${t} : avant ${before[t]}, après ${all[t]}`);
       if (!ok) errors.push(`${t} : avant ${before[t]}, après ${all[t]}`);
     }
+    const unsigned = await num(`SELECT count(*) AS n FROM "Signature" WHERE "userId" IS NULL`);
+    const sigOk = unsigned === before.Signature;
+    console.log(`${sigOk ? "OK  " : "FAIL"} signatures sans userId : ${unsigned}, signatures avant : ${before.Signature}`);
+    if (!sigOk) errors.push(`signatures sans userId : ${unsigned}, avant ${before.Signature}`);
   }
 
   if (errors.length) {

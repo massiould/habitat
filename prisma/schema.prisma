@@ -52,36 +52,49 @@ model AccountMember {
 }
 
 model Property {
-  id               String     @id @default(cuid())
-  accountId        String
-  account          Account    @relation(fields: [accountId], references: [id])
-  label            String
-  address          String
-  rentalMode       RentalMode @default(ENTIER)
-  defaultLeaseType LeaseType  @default(MEUBLE)
-  createdAt        DateTime   @default(now())
-  units            Unit[]
-  leases           Lease[]
+  id                String     @id @default(cuid())
+  accountId         String
+  account           Account    @relation(fields: [accountId], references: [id])
+  label             String
+  address           String
+  rentalMode        RentalMode @default(ENTIER)
+  defaultLeaseType  LeaseType  @default(MEUBLE)
+  /// identité du bailleur : ownerName, ownerBirth, ownerStreet, ownerCity, ownerEmail, ownerPhone, iban
+  owner             Json       @default("{}")
+  /// description du logement : clés « logement » de LeaseConditions (voir src/lib/property.ts)
+  description       Json       @default("{}")
+  /// modèle d'état des lieux (InventoryStructure) ; null = STARTER_STRUCTURE
+  inventoryTemplate Json?
+  createdAt         DateTime   @default(now())
+  units             Unit[]
+  leases            Lease[]
 
   @@index([accountId])
 }
 
 model Unit {
-  id         String   @id @default(cuid())
-  propertyId String
-  property   Property @relation(fields: [propertyId], references: [id])
-  label      String
-  position   Int      @default(0)
-  leases     Lease[]
+  id          String   @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id])
+  label       String
+  position    Int      @default(0)
+  /// pièces privatives de la chambre (Room[])
+  rooms       Json     @default("[]")
+  description String   @default("")
+  leases      Lease[]
 
   @@index([propertyId])
 }
 
 model LeaseTenant {
-  leaseId String
-  userId  String
-  lease   Lease  @relation(fields: [leaseId], references: [id])
-  user    User   @relation(fields: [userId], references: [id])
+  leaseId  String
+  userId   String
+  fullName String @default("")
+  position Int    @default(0)
+  /// champs saisis par ce locataire (le bail repris garde Lease.tenantFields)
+  fields   Json   @default("{}")
+  lease    Lease  @relation(fields: [leaseId], references: [id])
+  user     User   @relation(fields: [userId], references: [id])
 
   @@id([leaseId, userId])
   @@index([userId])
@@ -120,6 +133,7 @@ model Lease {
   unitId       String?
   unit         Unit?         @relation(fields: [unitId], references: [id])
   type         LeaseType     @default(MEUBLE)
+  solidarity   Boolean       @default(false)
   tenants      LeaseTenant[]
 
   @@index([propertyId])
@@ -139,6 +153,10 @@ model Signature {
   contentHash      String
   passwordVerified Boolean  @default(false)
   signedAt         DateTime @default(now())
+  /// signataire (null pour les signatures antérieures à l'étape 2)
+  userId           String?
+
+  @@index([docType, docId])
 }
 
 model Inventory {
