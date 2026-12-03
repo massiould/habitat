@@ -3,6 +3,7 @@ import { accountIdsOf } from "@/lib/access";
 import { db } from "@/lib/db";
 import { route } from "@/lib/http";
 import { createProperty } from "@/lib/property-store";
+import { openIssueCounts } from "@/lib/issues";
 
 /** Biens des comptes du bailleur, avec leurs baux. */
 export const GET = route(async () => {
@@ -12,12 +13,14 @@ export const GET = route(async () => {
     orderBy: { createdAt: "asc" },
     include: { leases: { orderBy: { id: "asc" } } },
   });
+  const open = await openIssueCounts(properties.map((p) => p.id));
   return Response.json({
     properties: properties.map((p) => ({
       id: p.id,
       label: p.label,
       address: p.address,
       rentalMode: p.rentalMode,
+      openIssues: open[p.id] ?? 0,
       leases: p.leases.map((l) => ({
         id: l.id,
         status: l.lockedAt ? "SIGNE" : "BROUILLON",

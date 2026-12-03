@@ -135,6 +135,7 @@ model Lease {
   type         LeaseType     @default(MEUBLE)
   solidarity   Boolean       @default(false)
   tenants      LeaseTenant[]
+  issues       Issue[]
 
   @@index([propertyId])
 }
@@ -205,4 +206,66 @@ model RentReceipt {
   emailedAt    DateTime?
 
   @@unique([leaseId, period])
+}
+
+enum IssueStatus {
+  OUVERT
+  EN_COURS
+  RESOLU
+}
+
+enum IssueCategory {
+  FUITE
+  CHAUFFAGE
+  ELECTROMENAGER
+  ELECTRICITE
+  SERRURE
+  AUTRE
+}
+
+model Issue {
+  id             String         @id @default(cuid())
+  leaseId        String
+  lease          Lease          @relation(fields: [leaseId], references: [id])
+  authorId       String
+  category       IssueCategory
+  title          String
+  description    String
+  status         IssueStatus    @default(OUVERT)
+  createdAt      DateTime       @default(now())
+  /// date du dernier message (ou de la création) : tri et « non lu »
+  lastActivityAt DateTime       @default(now())
+  ownerSeenAt    DateTime?
+  tenantSeenAt   DateTime?
+  ownerMailedAt  DateTime?
+  tenantMailedAt DateTime?
+  messages       IssueMessage[]
+  photos         IssuePhoto[]
+
+  @@index([leaseId])
+}
+
+model IssueMessage {
+  id         String       @id @default(cuid())
+  issueId    String
+  issue      Issue        @relation(fields: [issueId], references: [id])
+  /// null = message système (changement de statut)
+  authorId   String?
+  authorRole Role?
+  body       String
+  createdAt  DateTime     @default(now())
+  photos     IssuePhoto[]
+
+  @@index([issueId, createdAt])
+}
+
+model IssuePhoto {
+  id        String        @id @default(cuid())
+  issueId   String
+  issue     Issue         @relation(fields: [issueId], references: [id])
+  /// null = photo jointe au signalement lui-même
+  messageId String?
+  message   IssueMessage? @relation(fields: [messageId], references: [id])
+  r2Key     String        @unique
+  createdAt DateTime      @default(now())
 }
