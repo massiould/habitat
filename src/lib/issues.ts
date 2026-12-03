@@ -1,6 +1,7 @@
 import type { Issue, IssueCategory, IssueStatus, User } from "@prisma/client";
 import { createId } from "@paralleldrive/cuid2";
 import { db } from "./db";
+import { ISSUE_CATEGORIES, ISSUE_STATUS } from "./issue-labels";
 import { accountKey, leaseIdsOf, type Actor } from "./access";
 import { leaseOwners, tenantContacts } from "./auth";
 import { HttpError } from "./http";
@@ -9,16 +10,7 @@ import { putObject } from "./r2";
 import { sendMail } from "./mail";
 import { newIssueMail, newMessageMail, type IssueMailInput } from "./issue-mail";
 
-export const ISSUE_CATEGORIES: Record<IssueCategory, string> = {
-  FUITE: "Fuite d'eau",
-  CHAUFFAGE: "Chauffage / eau chaude",
-  ELECTROMENAGER: "Électroménager",
-  ELECTRICITE: "Électricité",
-  SERRURE: "Serrure / porte / fenêtre",
-  AUTRE: "Autre",
-};
-
-export const ISSUE_STATUS: Record<IssueStatus, string> = { OUVERT: "Ouvert", EN_COURS: "En cours", RESOLU: "Résolu" };
+export { ISSUE_CATEGORIES, ISSUE_STATUS };
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };

@@ -2,7 +2,7 @@
 import LogoutButton from "./LogoutButton";
 import { useLeaseId, withBail } from "./useLeaseId";
 
-type NavKey = "biens" | "admin" | "bail" | "edl" | "relire" | "quittances";
+type NavKey = "biens" | "admin" | "bail" | "edl" | "relire" | "quittances" | "signalements";
 
 const ICONS: Record<Exclude<NavKey, "relire">, React.ReactNode> = {
   biens: (
@@ -32,6 +32,12 @@ const ICONS: Record<Exclude<NavKey, "relire">, React.ReactNode> = {
       <path d="M3 10.5 12 3l9 7.5" />
       <path d="M5 9.5V20h14V9.5" />
       <path d="M9.5 14.5l1.8 1.8 3.4-3.6" />
+    </>
+  ),
+  signalements: (
+    <>
+      <path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z" />
+      <path d="M12 9.5v4.5M12 17.2v.1" />
     </>
   ),
   quittances: (
@@ -84,11 +90,13 @@ export default function AppShell({
           { key: "bail", href: withBail("/bail", leaseId), label: "Contrat de location" },
           { key: "edl", href: withBail("/edl", leaseId), label: "État des lieux" },
           { key: "quittances", href: withBail("/quittances", leaseId), label: "Quittances" },
+          { key: "signalements", href: "/signalements", label: "Signalements" },
         ]
       : [
           { key: "bail", href: withBail("/bail", leaseId), label: "Contrat de location" },
           { key: "relire", href: withBail("/etat-des-lieux", leaseId), label: "État des lieux" },
           { key: "quittances", href: withBail("/quittances", leaseId), label: "Quittances" },
+          { key: "signalements", href: withBail("/signalements", leaseId), label: "Signalements" },
         ];
 
   return (
