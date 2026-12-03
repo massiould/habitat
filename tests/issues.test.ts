@@ -90,6 +90,20 @@ test("le locataire crée un signalement avec 2 photos ; le bailleur reçoit un e
   expect(sent[0].html).toContain(`https://habitat.example.test/signalements/${id}?bail=${A.lease.id}`);
 });
 
+test("bailleur sans email de compte (cas de la production) : prévenu à l'email de son identité sur le bail", async () => {
+  await db.user.update({ where: { id: A.owner.id }, data: { email: null, emailVerifiedAt: null } });
+  await db.lease.update({ where: { id: A.lease.id }, data: { ownerFields: { ownerEmail: "Bailleur@Example.test" } } });
+  const { deps, sent } = fake();
+  const { id } = await createIssue(A.tenant, undefined, { category: "FUITE", title: "t", description: "d", photos: [] }, deps);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].to).toEqual(["bailleur@example.test"]);
+  as(A.tenant);
+  const { deps: d2, sent: s2, state } = fake();
+  state.now = new Date("2026-12-01T12:00:00Z");
+  await postMessage(A.tenant, id, { body: "relance" }, d2);
+  expect(s2.map((m) => m.to)).toEqual([["bailleur@example.test"]]);
+});
+
 test("le bailleur ne peut pas créer de signalement", async () => {
   as(A.owner);
   expect((await issuesRoute.POST(post("/api/issues", issueForm()))).status).toBe(403);

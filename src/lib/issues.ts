@@ -94,6 +94,11 @@ async function trySend(deps: IssueDeps, to: string[], mail: { subject: string; t
 }
 
 /** Emails des locataires dont le compte est actif (les lignes sans compte, baux repris, sont conservées). */
+/** Emails du bailleur : celui de son identité sur le bail (comme les autres envois), puis ceux des membres du compte. */
+async function ownerEmails(lease: LeaseView): Promise<string[]> {
+  return [lease.owner.ownerEmail ?? "", ...(await leaseOwners(lease)).map((o) => o.email ?? "")];
+}
+
 async function activeTenantEmails(lease: LeaseView): Promise<string[]> {
   const active = new Set((await leaseTenants(lease.id)).map((u) => u.id));
   return (await tenantContacts(lease)).filter((t) => !t.userId || active.has(t.userId)).map((t) => t.email);
@@ -135,9 +140,8 @@ export async function createIssue(
     },
   });
 
-  const owners = await leaseOwners(lease);
   const info = { ...(await mailInfo(lease, { id, title })), authorName: nameOf(lease, actor) };
-  const sent = await trySend(deps, owners.map((o) => o.email ?? ""), newIssueMail({ ...info, body: description }));
+  const sent = await trySend(deps, await ownerEmails(lease), newIssueMail({ ...info, body: description }));
   if (sent) await db.issue.update({ where: { id }, data: { ownerMailedAt: now } });
   return { id };
 }
@@ -244,7 +248,7 @@ export async function postMessage(
     data: { [mailedField]: now },
   });
   if (claim.count === 1) {
-    const to = actor.role === "OWNER" ? await activeTenantEmails(lease) : (await leaseOwners(lease)).map((o) => o.email ?? "");
+    const to = actor.role === "OWNER" ? await activeTenantEmails(lease) : await ownerEmails(lease);
     const info = { ...(await mailInfo(lease, issue)), authorName: nameOf(lease, actor), body: body || undefined };
     const sent = await trySend(deps, to, newMessageMail(info));
     if (!sent) await db.issue.update({ where: { id }, data: { [mailedField]: previous } });
