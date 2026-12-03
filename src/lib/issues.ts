@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { db } from "./db";
 import { ISSUE_CATEGORIES, ISSUE_STATUS } from "./issue-labels";
 import { accountKey, leaseIdsOf, type Actor } from "./access";
-import { leaseOwners, tenantContacts } from "./auth";
+import { leaseOwners, leaseTenants, tenantContacts } from "./auth";
 import { HttpError } from "./http";
 import { getLease, loadLeaseView, type LeaseView } from "./lease/store";
 import { putObject } from "./r2";
@@ -13,10 +13,19 @@ import { newIssueMail, newMessageMail, type IssueMailInput } from "./issue-mail"
 export { ISSUE_CATEGORIES, ISSUE_STATUS };
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const MAIL_EVERY_MS = 3600 * 1000;
 const TITLE_MAX = 120;
 const TEXT_MAX = 4000;
+
+const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x);
+/** Signature (octets magiques) cohérente avec le type annoncé. */
+function looksLike(type: string, b: Uint8Array): boolean {
+  if (type === "image/jpeg") return startsWith(b, [0xff, 0xd8, 0xff]);
+  if (type === "image/png") return startsWith(b, [0x89, 0x50, 0x4e, 0x47]);
+  if (type === "image/webp") return startsWith(b, [0x52, 0x49, 0x46, 0x46]) && startsWith(b, [0x57, 0x45, 0x42, 0x50], 8);
+  return false;
+}
 
 export type UploadedImage = { bytes: Uint8Array; contentType: string };
 
@@ -26,9 +35,11 @@ export async function readImages(form: FormData, field: string, max: number): Pr
   if (files.length > max) throw new HttpError(422, max === 1 ? "Une seule photo par message" : `${max} photos au maximum`);
   const out: UploadedImage[] = [];
   for (const f of files) {
-    if (!EXT[f.type]) throw new HttpError(422, "Photo : format non accepté (JPEG, PNG, WebP ou HEIC)");
+    if (!EXT[f.type]) throw new HttpError(422, "Photo : format non accepté (JPEG, PNG ou WebP)");
     if (f.size > MAX_BYTES) throw new HttpError(422, "Photo trop lourde (8 Mo au maximum)");
-    out.push({ bytes: new Uint8Array(await f.arrayBuffer()), contentType: f.type });
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (!looksLike(f.type, bytes)) throw new HttpError(422, "Photo : le fichier n'est pas une image valide");
+    out.push({ bytes, contentType: f.type });
   }
   return out;
 }
@@ -82,6 +93,12 @@ async function trySend(deps: IssueDeps, to: string[], mail: { subject: string; t
   }
 }
 
+/** Emails des locataires dont le compte est actif (les lignes sans compte, baux repris, sont conservées). */
+async function activeTenantEmails(lease: LeaseView): Promise<string[]> {
+  const active = new Set((await leaseTenants(lease.id)).map((u) => u.id));
+  return (await tenantContacts(lease)).filter((t) => !t.userId || active.has(t.userId)).map((t) => t.email);
+}
+
 const nameOf = (lease: LeaseView, user: Pick<User, "id" | "role" | "username">) =>
   user.role === "OWNER" ? lease.c.ownerName?.trim() || user.username : lease.tenants.find((t) => t.userId === user.id)?.name?.trim() || user.username;
 
@@ -96,7 +113,7 @@ export async function createIssue(
   if (!lease.lockedAt) throw new HttpError(409, "Le bail n'est pas encore signé");
   if (typeof input.category !== "string" || !Object.hasOwn(ISSUE_CATEGORIES, input.category)) throw new HttpError(422, "Type de problème invalide");
   const category = input.category as IssueCategory;
-  const title = text(input.title, TITLE_MAX, "Titre");
+  const title = text(typeof input.title === "string" ? input.title.replace(/\s+/g, " ") : input.title, TITLE_MAX, "Titre");
   const description = text(input.description, TEXT_MAX, "Description");
   if (input.photos.length > 5) throw new HttpError(422, "5 photos au maximum");
 
@@ -227,7 +244,7 @@ export async function postMessage(
     data: { [mailedField]: now },
   });
   if (claim.count === 1) {
-    const to = actor.role === "OWNER" ? (await tenantContacts(lease)).map((t) => t.email) : (await leaseOwners(lease)).map((o) => o.email ?? "");
+    const to = actor.role === "OWNER" ? await activeTenantEmails(lease) : (await leaseOwners(lease)).map((o) => o.email ?? "");
     const info = { ...(await mailInfo(lease, issue)), authorName: nameOf(lease, actor), body: body || undefined };
     const sent = await trySend(deps, to, newMessageMail(info));
     if (!sent) await db.issue.update({ where: { id }, data: { [mailedField]: previous } });

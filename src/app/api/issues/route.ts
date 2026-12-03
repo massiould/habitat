@@ -1,11 +1,15 @@
 import { requireRole } from "@/lib/auth";
 import { HttpError, route } from "@/lib/http";
 import { leaseIdFrom } from "@/lib/lease-param";
+import { getLease } from "@/lib/lease/store";
 import { createIssue, listIssues, readImages, realIssueDeps } from "@/lib/issues";
 
 export const GET = route(async (req: Request) => {
   const user = await requireRole("OWNER", "TENANT");
-  return Response.json({ issues: await listIssues(user, leaseIdFrom(req)) });
+  const leaseId = leaseIdFrom(req);
+  const issues = await listIssues(user, leaseId);
+  if (user.role === "OWNER") return Response.json({ issues });
+  return Response.json({ issues, leaseSigned: !!(await getLease(user, leaseId)).lockedAt });
 });
 
 export const POST = route(async (req: Request) => {

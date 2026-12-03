@@ -8,7 +8,7 @@ export async function middleware(req: NextRequest) {
   if (!s.userId) {
     // après connexion, revenir à la page demandée (ex. lien « Relire et signer » d'un email)
     const login = new URL("/login", req.url);
-    if (req.nextUrl.pathname !== "/bienvenue") login.searchParams.set("next", req.nextUrl.pathname);
+    if (req.nextUrl.pathname !== "/bienvenue") login.searchParams.set("next", req.nextUrl.pathname + req.nextUrl.search);
     return NextResponse.redirect(login);
   }
   const p = req.nextUrl.pathname;
@@ -17,4 +17,4 @@ export async function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ["/biens", "/admin/:path*", "/bail/:path*", "/edl/:path*", "/bienvenue", "/etat-des-lieux", "/quittances"] };
+export const config = { matcher: ["/biens", "/admin/:path*", "/bail/:path*", "/edl/:path*", "/bienvenue", "/etat-des-lieux", "/quittances", "/signalements/:path*"] };

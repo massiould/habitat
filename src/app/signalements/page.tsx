@@ -26,6 +26,8 @@ export default function SignalementsPage() {
   const [multi, setMulti] = useState(false);
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [noLease, setNoLease] = useState(false);
+  const [signed, setSigned] = useState(true);
   const [onlyOpen, setOnlyOpen] = useState(true);
 
   useEffect(() => {
@@ -42,9 +44,15 @@ export default function SignalementsPage() {
     try {
       const r = await fetch(role === "OWNER" ? "/api/issues" : withLease("/api/issues", leaseId), { cache: "no-store" });
       if (r.status === 409) return setMulti(true);
+      if (r.status === 404) {
+        setNoLease(true);
+        return setItems([]);
+      }
       if (!r.ok) return setFailed(true);
       setFailed(false);
-      setItems((await r.json()).issues);
+      const d = await r.json();
+      setSigned(d.leaseSigned !== false);
+      setItems(d.issues);
     } catch {
       setFailed(true);
     }
@@ -56,11 +64,13 @@ export default function SignalementsPage() {
 
   if (multi) return <LeaseChooser />;
   if (!role) return <main className="flex min-h-dvh items-center justify-center text-sm muted">Chargement…</main>;
-  const shown = items && role === "OWNER" && onlyOpen ? items.filter((i) => i.status !== "RESOLU") : items;
+  const shown = items && role === "OWNER" && onlyOpen ? items.filter((i) => i.status !== "RESOLU" || i.unread) : items;
 
   return (
     <AppShell title="Signalements" active="signalements" role={role}>
-      {role === "TENANT" && <NewIssue leaseId={leaseId} onCreated={load} />}
+      {role === "TENANT" && noLease && <p className="notice notice-info">Aucun bail n&apos;est associé à votre compte.</p>}
+      {role === "TENANT" && !noLease && !signed && <p className="notice notice-info">Vous pourrez signaler un problème une fois le bail signé par les deux parties.</p>}
+      {role === "TENANT" && !noLease && signed && <NewIssue leaseId={leaseId} onCreated={load} />}
       {failed && !items && <p className="notice notice-warn">Impossible de charger les signalements. Réessayez.</p>}
       {role === "OWNER" && items && (
         <div className="flex gap-2">

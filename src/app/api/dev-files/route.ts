@@ -23,6 +23,7 @@ async function canRead(user: { id: string; role: "OWNER" | "TENANT" }, key: stri
     const props = await db.lease.findMany({ where: { id: { in: leaseIds } }, select: { propertyId: true } });
     return !!(await db.annex.findFirst({ where: { r2Key: key, propertyId: { in: props.map((p) => p.propertyId) } }, select: { id: true } }));
   }
+  if (kind === "issues") return !!(await db.issuePhoto.findFirst({ where: { r2Key: key, issue: { leaseId: { in: leaseIds } } }, select: { id: true } }));
   return false;
 }
 
@@ -40,7 +41,7 @@ export const GET = route(async (req: Request) => {
   } catch {
     throw new HttpError(404, "Fichier introuvable");
   }
-  const type = key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream";
+  const type = key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".jpg") ? "image/jpeg" : key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" : "application/octet-stream";
   return new Response(new Uint8Array(body), {
     headers: { "content-type": type, ...(name ? { "content-disposition": `attachment; filename="${name.replace(/"/g, "")}"` } : {}) },
   });

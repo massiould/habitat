@@ -23,8 +23,18 @@ import * as messagesRoute from "@/app/api/issues/[id]/messages/route";
 import * as photoRoute from "@/app/api/issues/photos/[id]/route";
 import { GET as propertiesRoute } from "@/app/api/properties/route";
 
-const img = (type = "image/jpeg", size = 10) => new File([new Uint8Array(size)], "p", { type });
-const image = (): UploadedImage => ({ bytes: new Uint8Array(10), contentType: "image/jpeg" });
+const SIG: Record<string, number[]> = {
+  "image/jpeg": [0xff, 0xd8, 0xff],
+  "image/png": [0x89, 0x50, 0x4e, 0x47],
+  "image/webp": [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+};
+const bytesOf = (type: string, size = 16) => {
+  const b = new Uint8Array(Math.max(size, 16));
+  b.set(SIG[type] ?? []);
+  return b;
+};
+const img = (type = "image/jpeg", size = 16) => new File([bytesOf(type, size)], "p", { type });
+const image = (): UploadedImage => ({ bytes: bytesOf("image/jpeg"), contentType: "image/jpeg" });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 function form(f: Record<string, string>, files: Record<string, File[]> = {}) {
@@ -104,6 +114,42 @@ test("6 photos, photo de 9 Mo ou type text/plain → 422 et rien n'est écrit", 
   expect(mails).toHaveLength(0);
   const bad = await issuesRoute.POST(new Request("http://x/api/issues", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }));
   expect(bad.status).toBe(422);
+});
+
+test("HEIC, octets non conformes au type annoncé → 422 ; PNG et WebP valides → 201", async () => {
+  as(A.tenant);
+  const junk = (type: string) => new File([new Uint8Array(16)], "p", { type });
+  for (const f of [img("image/heic"), junk("image/jpeg"), junk("image/png"), junk("image/webp"), new File([bytesOf("image/png")], "p", { type: "image/jpeg" })]) {
+    expect((await issuesRoute.POST(post("/api/issues", issueForm(0, { photos: [f] })))).status).toBe(422);
+  }
+  expect(await db.issue.count()).toBe(0);
+  const ok = await issuesRoute.POST(post("/api/issues", issueForm(0, { photos: [img("image/png"), img("image/webp")] })));
+  expect(ok.status).toBe(201);
+});
+
+test("titre multiligne : espaces normalisés, sujet de l'email sur une ligne", async () => {
+  const { sent, deps } = fake();
+  await createIssue(A.tenant, undefined, { category: "AUTRE", title: "Fuite\n sous\r\n l'évier", description: "d", photos: [] }, deps);
+  expect((await db.issue.findFirstOrThrow()).title).toBe("Fuite sous l'évier");
+  expect(sent[0].subject).not.toMatch(/[\r\n]/);
+});
+
+test("un colocataire désactivé ne reçoit pas les emails du bailleur", async () => {
+  const { sent, deps } = fake();
+  const id = await open();
+  const gone = await db.user.create({ data: { username: "parti", passwordHash: "x", role: "TENANT", active: false, email: "gone@x.fr", emailVerifiedAt: new Date() } });
+  await linkTenant(A.lease.id, gone.id);
+  await postMessage(A.owner, id, { body: "bonjour" }, deps);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].to).not.toContain("gone@x.fr");
+  expect(sent[0].to.length).toBeGreaterThan(0);
+});
+
+test("GET /api/issues (locataire) expose leaseSigned", async () => {
+  as(A.tenant);
+  expect((await (await issuesRoute.GET(new Request("http://x/api/issues"))).json()).leaseSigned).toBe(true);
+  await db.lease.update({ where: { id: A.lease.id }, data: { lockedAt: null } });
+  expect((await (await issuesRoute.GET(new Request("http://x/api/issues"))).json()).leaseSigned).toBe(false);
 });
 
 test("isolation : autre compte et autre bail du même compte → 404", async () => {
